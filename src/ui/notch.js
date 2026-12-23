@@ -168,19 +168,21 @@ function frame(now) {
     time: now / 1000, level: soft.level, active: soft.active, live: soft.live, style: STYLE[cfg.estilo] ?? 0, hud: Math.min(1, Math.max(0, S.hud.x)), attach: Math.min(1, Math.max(0, S.att.x)),
     k: Math.max(0.6, S.k.x), kb: 26, bevel: Math.min(18, Math.max(5, (S.b.x - Math.max(0, S.t.x)) * 0.36)), refr: 24, frost: cfg.estilo === 'cristal' ? 1.15 : 1.9,
     a: [CX - S.w.x / 2, S.t.x, CX + S.w.x / 2, Math.max(S.t.x + 1, S.b.x)], ra: Math.max(1, S.r.x),
-    b: orb ? [CX - S.bw.x / 2, S.bt.x, CX + S.bw.x / 2, S.bb.x] : [0, 0, 0, 0], rb: 18, accent: soft.accent, glow: soft.glow, glowOn: soft.glowOn,
+    b: orb ? [CX - S.bw.x / 2, S.bt.x, CX + S.bw.x / 2, S.bb.x] : [0, 0, 0, 0], rb: 18, accent: soft.accent, glow: soft.glow, placa: accentVec(arm.placa), metal: accentVec(arm.metal), glowOn: soft.glowOn,
   });
   if (busy && now - nivelAt > 60) { nivelAt = now; api.send('nivel', soft.level); }
-  if (busy) drawVisual(visual, cfg.animacion, { t: now / 1000, level: soft.level, bands: m.bands, phase: p, accent: p === 'error' ? '#ff6b5a' : cfg.acento, age: (now - phaseAt) / 1000 });
+  if (busy) drawVisual(visual, cfg.animacion, { t: now / 1000, level: soft.level, bands: m.bands, phase: p, accent: p === 'error' ? '#ff6b5a' : cfg.acento, holo: arm.holo, metal: arm.metal, age: (now - phaseAt) / 1000 });
 
   if (busy || hover || moving || soft.live > 0.01 || soft.active > 0.01 || soft.level > 0.01) requestAnimationFrame(frame);
   else running = false;
 }
 
 // ---------- Mensajes del proceso principal ----------
-let demo = false;
+let demo = false, arm = { placa: '#0c2434', metal: '#f2b84b', holo: '#ff8a1e' }; // colores de la armadura (paleta.css)
 function applyConfig(c) {
   const first = !cfg; cfg = c;
+  LABEL.speaking = c.paleta === 'ultron' ? 'Ultron' : 'Jarvis';
+  document.body.dataset.paleta = c.paleta; { const cs = getComputedStyle(document.body); arm = Object.fromEntries(['placa', 'metal', 'holo'].map((k) => [k, cs.getPropertyValue('--' + k).trim()])); }
   document.body.className = `f-${c.forma} s-${c.estilo}`;
   document.body.style.setProperty('--accent', c.acento);
   if (mic.deviceId !== c.microfono) { mic.deviceId = c.microfono; if (!mic.on) { mic.release(); if (mic.clase) mic.ensure().catch(() => mic.reintenta()); } }

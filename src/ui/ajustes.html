@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Jarvis</title>
+<link rel="stylesheet" href="paleta.css">
 <link rel="stylesheet" href="ajustes.css">
 </head>
 <body>
@@ -34,6 +35,17 @@
 
   <section id="aspecto">
     <h1>Aspecto</h1>
+    <h2>Armadura</h2>
+    <div class="cards" data-key="paleta">
+      <button data-v="mark"><span class="scr arm" data-paleta="mark"></span>Jarvis</button>
+      <button data-v="ultron"><span class="scr arm" data-paleta="ultron"></span>Ultron</button>
+      <button data-v="vision"><span class="scr arm" data-paleta="vision"></span>Vision</button>
+      <button data-v="guerra"><span class="scr arm" data-paleta="guerra"></span>Máquina de Guerra</button>
+    </div>
+    <div class="panel list">
+      <label class="item"><span>Centro de la ventana principal</span><select data-k="nucleo"><option value="holograma">Holograma</option><option value="reactor">Reactor Arc</option></select></label>
+      <label class="item"><span>Mover siempre el centro<small>Se mueve aunque Windows tenga apagadas las animaciones. Quieto gasta menos procesador.</small></span><input type="checkbox" data-k="moverSiempre"></label>
+    </div>
     <div class="head"><h2>Forma</h2><button id="demo" class="primary">Ver demostración</button></div>
     <div class="cards" data-key="forma">
       <button data-v="notch"><span class="scr"><i class="sh notch"></i></span>Notch</button>
@@ -59,7 +71,7 @@
     </div>
     <div class="panel list">
       <label class="item"><span>Movimiento</span><select data-k="movimiento"><option value="suave">Suave</option><option value="elastico">Elástico</option><option value="rapido">Rápido</option></select></label>
-      <div class="item"><span>Color de acento</span><div id="acentos" class="colores"></div></div>
+      <div class="item"><span>Color de acento<small>Al cambiar de armadura se pone el suyo.</small></span><div id="acentos" class="colores"></div></div>
       <div class="item"><span>Color del brillo<small>La luz alrededor del notch cuando está activo. Automático usa varios tonos según el estilo.</small></span><div id="brillos" class="colores"></div></div>
       <label class="item"><span>Tamaño<small data-out="tamano"></small></span><input type="range" data-k="tamano" min="0.8" max="1.4" step="0.05"></label>
       <label class="item"><span>Cristal real<small>Refracta lo que hay detrás. El notch no saldrá en sus capturas ni grabaciones de pantalla.</small></span><input type="checkbox" data-k="cristalReal"></label>
@@ -102,7 +114,7 @@
       <div class="item"><span>Atajo del modo agente<small id="atajoAgenteTxt"></small></span><button type="button" data-atajo="atajoAgente">Cambiar</button></div>
       <div class="item"><span>Atajo del dictado<small id="atajoDictadoTxt"></small></span><button type="button" data-atajo="atajoDictado">Cambiar</button></div>
       <div class="item"><span>Atajos de fábrica<small id="atajoAviso">Ctrl izq + Alt izq y Ctrl izq + Mayús izq.</small></span><button type="button" id="atajosFabrica">Restablecer</button></div>
-      <label class="item"><span>Llamarlo por voz<small>Diga «Jarvis», «Hey Jarvis» u «Ok Jarvis». El micrófono queda abierto, pero la palabra se reconoce en este equipo y no se envía audio hasta oírla.</small></span><input type="checkbox" data-k="palabra"></label>
+      <label class="item"><span>Llamarlo por voz<small>Diga «Jarvis», «Hey Jarvis» u «Ok Jarvis»; con la armadura Ultron, también «Hey Ultron» u «Ok Ultron». El micrófono queda abierto, pero la palabra se reconoce en este equipo y no se envía audio hasta oírla.</small></span><input type="checkbox" data-k="palabra"></label>
       <label class="item"><span>Conversación continua<small>Vuelve a escuchar después de cada respuesta.</small></span><input type="checkbox" data-k="continua"></label>
       <label class="item"><span>Pausa para responder<small data-out="silencioAgente"></small></span><input type="range" data-k="silencioAgente" min="0.5" max="2" step="0.1"></label>
     </div>

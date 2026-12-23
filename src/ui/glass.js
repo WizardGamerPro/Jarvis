@@ -8,7 +8,7 @@ out vec4 o;
 uniform vec2 uRes; uniform float uDpr, uTime, uLevel, uActive, uLive, uStyle, uHud, uAttach, uK, uKB, uBevel, uRefr, uFrost;
 uniform vec4 uA; uniform float uRA;   // forma principal: x0,y0,x1,y1 y radio
 uniform vec4 uB; uniform float uRB;   // cápsula secundaria (modo orbe)
-uniform vec3 uAccent, uGlow; uniform float uGlowOn; // color propio del brillo, si el usuario eligió uno
+uniform vec3 uAccent, uGlow, uPlaca, uMetal; uniform float uGlowOn; // color propio del brillo, si el usuario eligió uno
  uniform sampler2D uBg;
 
 float box(vec2 p, vec4 r, float rad){
@@ -69,10 +69,10 @@ void main(){
   float y = clamp((p.y - max(uA.y, 0.)) / max(uA.w - max(uA.y, 0.), 1.), 0., 1.);
   float lum = uLive > .01 ? dot(textureLod(uBg, clamp((uA.xy + uA.zw) * .5 / uRes, .05, .95), 5.).rgb, vec3(.2126, .7152, .0722)) : .4;
 
-  vec3 tint = vec3(.055, .065, .09); float ta = .26 + .42 * lum, simA = .62;
-  if (uStyle > .5) { tint = vec3(.02, .022, .03); ta = .58 + .2 * lum; simA = .82; }
+  vec3 tint = mix(vec3(.055, .065, .09), uPlaca, .5); float ta = .26 + .42 * lum, simA = .62;
+  if (uStyle > .5) { tint = uPlaca * .6; ta = .58 + .2 * lum; simA = .82; }
   if (uStyle > 1.5) { tint = vec3(0.); ta = 1.; simA = 1.; }
-  if (uStyle > 2.5) { tint = vec3(.004, .03, .05); ta = .62 + .2 * lum; simA = .86; }
+  if (uStyle > 2.5) { tint = uPlaca * .45; ta = .62 + .2 * lum; simA = .86; }
   vec3 sim = mix(tint + .05, tint, y);
   vec3 col = mix(sim, mix(live, tint, ta), uLive);
   float alpha = mix(simA, 1., uLive);
@@ -98,7 +98,7 @@ void main(){
     col += uHud * rim * smoothstep(1.1, .0, abs(d + 4.5)) * (.22 + .4 * pulse) * step(.12, fract(ang * 9. + .06));
     col += uHud * rim * edge * .55;
     float corner = smoothstep(.0, .5, abs(n.x * n.y));
-    col += uHud * vec3(1., .74, .28) * corner * smoothstep(2.4, .2, abs(d + 1.5)) * .9;
+    col += uHud * uMetal * corner * smoothstep(2.4, .2, abs(d + 1.5)) * .9;
   }
 
   // Sombra y halo exteriores.
@@ -155,7 +155,7 @@ export class Glass {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.uniform2f(u.uRes, this.w, this.h);
     for (const [k, v] of Object.entries({ uDpr: this.dpr, uTime: s.time, uLevel: s.level, uActive: s.active, uLive: s.live, uStyle: s.style, uHud: s.hud, uAttach: s.attach, uK: s.k, uKB: s.kb, uBevel: s.bevel, uRefr: s.refr, uFrost: s.frost, uRA: s.ra, uRB: s.rb })) if (u[k]) gl.uniform1f(u[k], v);
-    gl.uniform4fv(u.uA, s.a); gl.uniform4fv(u.uB, s.b); gl.uniform3fv(u.uAccent, s.accent); gl.uniform3fv(u.uGlow, s.glow); gl.uniform1f(u.uGlowOn, s.glowOn);
+    gl.uniform4fv(u.uA, s.a); gl.uniform4fv(u.uB, s.b); gl.uniform3fv(u.uAccent, s.accent); gl.uniform3fv(u.uGlow, s.glow); gl.uniform3fv(u.uPlaca, s.placa); gl.uniform3fv(u.uMetal, s.metal); gl.uniform1f(u.uGlowOn, s.glowOn);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

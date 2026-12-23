@@ -3,7 +3,7 @@ import { drawVisual } from './visuals.js';
 const api = window.jarvis;
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-let cfg;
+let cfg, arm = {};
 const set = (patch) => api.invoke('set', patch);
 
 // ---------- Navegación ----------
@@ -28,8 +28,8 @@ const out = (k, v) => { const o = $(`[data-out="${k}"]`); if (o) o.textContent =
 $$('.cards').forEach((c) => c.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const patch = { [c.dataset.key]: b.dataset.v };
-  if (c.dataset.key === 'estilo') { // Iron Man estrena reactor y cian; al salir se vuelve a las ondas
-    if (b.dataset.v === 'ironman' && cfg.estilo !== 'ironman') Object.assign(patch, { animacion: 'reactor', acento: '#4fd8ff' });
+  if (c.dataset.key === 'estilo') { // Iron Man estrena reactor; al salir se vuelve a las ondas
+    if (b.dataset.v === 'ironman' && cfg.estilo !== 'ironman') patch.animacion = 'reactor';
     else if (cfg.estilo === 'ironman' && b.dataset.v !== 'ironman' && cfg.animacion === 'reactor') patch.animacion = 'ondas';
   }
   set(patch).then(() => api.send('demo'));
@@ -107,7 +107,8 @@ function paint(c) {
   cfg = c; routines(c.rutinas); funcionesPropias(c.funciones); carpetas(c); conversation();
   combo($('#comboAgente'), c.teclas.agente); combo($('#comboDictado'), c.teclas.dictado); $('#comboCirculo').textContent = c.teclas.circulo;
   $('#atajoAgenteTxt').textContent = c.teclas.agente; $('#atajoDictadoTxt').textContent = c.teclas.dictado;
-  document.documentElement.style.setProperty('--accent', c.acento);
+  document.documentElement.style.setProperty('--accent', c.acento); document.body.dataset.paleta = c.paleta;
+  { const cs = getComputedStyle(document.body); arm = { holo: cs.getPropertyValue('--holo').trim(), metal: cs.getPropertyValue('--metal').trim() }; }
   $$('[data-k]').forEach((i) => {
     const v = c[i.dataset.k];
     if (i.type === 'checkbox') i.checked = v; else if (document.activeElement !== i || i.type !== 'text') i.value = v;
@@ -297,9 +298,9 @@ const t0 = performance.now();
   const on = !document.hidden && document.hasFocus();
   if (on && cfg) {
     const t = now / 1000, level = 0.35 + 0.25 * Math.sin(t * 5) * Math.sin(t * 13), bands = [0, 1, 2, 3, 4, 5, 6].map((i) => 0.45 + 0.4 * Math.sin(t * (6 + i) + i));
-    const base = { t, level, bands, phase: 'speaking', accent: cfg.acento, age: (now - t0) / 1000 };
+    const base = { t, level, bands, phase: 'speaking', accent: cfg.acento, ...arm, age: (now - t0) / 1000 };
     if ($('#aspecto').classList.contains('sel')) $$('[data-anim]').forEach((c) => drawVisual(c, c.dataset.anim, base));
-    drawVisual($('#orb'), cfg.animacion === 'holograma' ? 'holograma' : cfg.estilo === 'ironman' ? 'reactor' : 'orbe', { ...base, level: 0.15 });
+    drawVisual($('#orb'), cfg.nucleo, { ...base, level: 0.15 });
   }
   setTimeout(() => requestAnimationFrame(loop), on ? 25 : 400);
 })(t0);

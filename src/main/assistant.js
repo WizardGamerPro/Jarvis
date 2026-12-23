@@ -261,7 +261,7 @@ class Assistant {
     switch (act.a) {
       case 'descartar': return null;
       case 'desconectar': this.followup = null; return { say: this.h('Desconectando%.'), quick: true }; // quick: no vuelve a escuchar
-      case 'identidad': return this.h('Soy Jarvis%. Su asistente personal. ' + (c.conversacion === 'auto' && this.online.hasKey ? 'Le escucho en este equipo y converso en línea cuando hay internet.' : (c.vozOnline || c.vozOnlineIngles) && this.fish.hasKey ? 'Pienso en este equipo; solo mi voz viene de internet.' : 'Funciono por completo en este equipo, sin enviar nada a internet.'));
+      case 'identidad': return this.h((c.paleta === 'ultron' ? 'Soy Ultron%.' : 'Soy Jarvis%.') + ' Su asistente personal. ' + (c.conversacion === 'auto' && this.online.hasKey ? 'Le escucho en este equipo y converso en línea cuando hay internet.' : (c.vozOnline || c.vozOnlineIngles) && this.fish.hasKey ? 'Pienso en este equipo; solo mi voz viene de internet.' : 'Funciono por completo en este equipo, sin enviar nada a internet.'));
       case 'ayuda': return this.h('Puedo abrir y cerrar aplicaciones, controlar el volumen, el brillo y la música, buscar en la web, crear temporizadores y notas, leer y crear documentos, recordar lo que me pida, decirle el clima y las noticias, consultar su calendario y su correo, redactar, traducir o corregir el texto que seleccione, y conversar%.');
       case 'reiniciar_chat': this.llm.send({ t: 'reset' }); this.online.reset(); return this.h('Memoria de la conversación borrada%.');
       case 'central': this.openCentral(act.v); return this.h(act.v ? 'Armadura lista%.' : 'Aquí me tiene%.');
@@ -273,12 +273,13 @@ class Assistant {
       }
       case 'rutinas': return c.rutinas.length ? `Tiene estas rutinas: ${c.rutinas.map((r) => r.nombre).join(', ')}.` : this.h('No tiene rutinas%. Puede crearlas en Ajustes.');
       case 'estilo':
-        if (act.v === 'holograma') { this.onAppearance({ estilo: 'ironman', animacion: 'holograma', acento: '#ff8a1e' }); return this.h('Interfaz holográfica activada%.'); }
-        this.onAppearance(act.v === 'ironman' ? { estilo: 'ironman', animacion: 'reactor', acento: '#4fd8ff' } : { estilo: act.v, ...(c.estilo === 'ironman' ? { animacion: 'ondas' } : {}) });
-        return act.v === 'ironman' ? this.h('Interfaz Mark activada%. Todos los sistemas en línea.') : this.h('Aspecto actualizado%.');
+        if (act.v === 'holograma') { this.onAppearance({ estilo: 'ironman', animacion: 'holograma', nucleo: 'holograma' }); return this.h('Interfaz holográfica activada%.'); }
+        this.onAppearance(act.v === 'ironman' ? { estilo: 'ironman', animacion: 'reactor' } : { estilo: act.v, ...(c.estilo === 'ironman' ? { animacion: 'ondas' } : {}) });
+        return act.v === 'ironman' ? this.h('Interfaz Jarvis activada%. Todos los sistemas en línea.') : this.h('Aspecto actualizado%.');
       case 'habla':
         if (act.v === 'auto') { this.onAppearance({ seguirIdioma: true }); return this.h('Le contestaré en el idioma en que me hable%.'); }
         this.onAppearance({ habla: act.v, seguirIdioma: false }); return this.h(act.v === 'en' ? 'Desde ahora hablaré en inglés%.' : 'Desde ahora hablaré en español%.');
+      case 'nucleo': this.onAppearance({ nucleo: act.v }); this.openCentral(); return this.h(act.v === 'reactor' ? 'Reactor en línea%.' : 'Holograma en línea%.');
       case 'forma': this.onAppearance({ forma: act.v }); return this.h('Hecho%.');
       case 'hora': return this.h(`Son ${T.clock(new Date())}%.`).replace('Son la una', 'Es la una');
       case 'fecha': return this.h(`Hoy es ${new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}%.`);

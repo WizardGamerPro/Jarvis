@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/img/armaduras.webp" alt="La ventana de Jarvis pasando por sus cuatro armaduras: Mark, Ultron, Vision y Máquina de Guerra" width="100%">
+<img src="docs/img/armaduras.webp" alt="La ventana de Jarvis pasando por sus cuatro armaduras: Jarvis, Ultron, Vision y Máquina de Guerra" width="100%">
 
 <img src="docs/img/icono.png" alt="" width="96">
 
@@ -46,7 +46,7 @@
 
 <table>
 <tr>
-<td width="50%"><img src="docs/img/mark.webp" alt="Armadura Mark, azul con el holograma naranja"><br><b>Mark</b></td>
+<td width="50%"><img src="docs/img/mark.webp" alt="Armadura Jarvis, azul con el holograma naranja"><br><b>Jarvis</b></td>
 <td width="50%"><img src="docs/img/ultron.webp" alt="Armadura Ultron, roja"><br><b>Ultron</b></td>
 </tr>
 <tr>
@@ -55,7 +55,7 @@
 </tr>
 </table>
 
-El holograma es la marca de Jarvis: gira despacio en reposo, late con la voz y cambia de color con cada armadura. Los anillos que lo rodean son instrumentos: procesador, memoria, disco, batería y segundos. Al pulsarlo, Jarvis escucha.
+El holograma es la marca de Jarvis: gira despacio en reposo, late con la voz y cambia de color con cada armadura, igual que el notch y los ajustes. Si prefiere el reactor, diga “pon el reactor”. Los anillos que lo rodean son instrumentos: procesador, memoria, disco, batería y segundos. Al pulsarlo, Jarvis escucha.
 
 ## Investiga y le deja el informe
 

@@ -116,6 +116,9 @@ function clean(text) {
   // "Harvis, abre…": el nombre puede llegar mal transcrito.
   m = norm(raw).match(/^([a-z]{4,8})([,.]?)\s+(?=\S)/);
   if (m && lev(m[1], 'jarvis') <= (m[2] ? 3 : 2)) { raw = raw.slice(m[0].length).replace(/^[¿¡\s]+/, ''); strip(); }
+  // Con la armadura Ultron también se le llama así. «Ultron es el villano…» no es una llamada.
+  m = norm(raw).match(/^ultr[oa][nm](?:[,.:;!]+\s*|\s+(?!(?:es|era|fue|tiene|y|de|contra|aparece|muere)\b))(?=\S)/);
+  if (m) { raw = raw.slice(m[0].length).replace(/^[¿¡\s]+/, ''); strip(); }
   const cut = norm(raw).search(TAIL);
   const end = (raw.slice(cut).match(/^[?!]/) || [''])[0];
   raw = raw.slice(0, cut);
@@ -133,6 +136,8 @@ const RULES = [
   [/^(?:que (?:puedes|sabes) hacer|ayuda|ayudame|que comandos (?:hay|tienes)|en que (?:me )?puedes ayudar(?:me)?)$/, () => ({ a: 'ayuda' })],
   [/^(?:nueva conversacion|borra la conversacion|empieza de nuevo|olvida (?:todo|la conversacion|lo anterior))$/, () => ({ a: 'reiniciar_chat' })],
   [/^(?:abre|abrir|muestra|ve a)(?: tus| los| tu| la)? (?:ajustes|configuracion|preferencias) (?:de jarvis|tuy[oa]s?)$|^(?:abre|muestra) tus ajustes$|^abre tu configuracion$/, () => ({ a: 'ajustes' })],
+  [/^(?:(?:activa|pon(?:me)?|cambia|usa|muestra|vuelve|regresa|quiero)(?: (?:a|en))?(?: (?:poner|de vuelta|otra vez))? ?(?:el|al|tu) reactor(?: arc)?|cambia el holograma por el reactor)(?: (?:otra vez|de nuevo|de vuelta|en (?:el centro|la ventana(?: principal)?)))?$/, () => ({ a: 'nucleo', v: 'reactor' })],
+  [/^(?:(?:pon(?:me)?|vuelve a poner|quiero) el holograma en (?:el centro|la ventana(?: principal)?)|(?:vuelve|regresa) al holograma|cambia el reactor por el holograma)$/, () => ({ a: 'nucleo', v: 'holograma' })],
   [/^(?:activa|pon(?:me|te)?|cambia(?:te)?|usa|muestra)?(?: ?(?:a|en|el|al|tu|modo|estilo|animacion|interfaz))* ?(?:de )?(?:holograma|holografic[oa])(?: naranja)?$/, () => ({ a: 'estilo', v: 'holograma' })],
   [/^(?:activa |pon |cambia a |cambia al |usa )?(?:el )?(?:modo|estilo|tema|aspecto|diseno) (?:de )?(iron ?man|hierro|cristal oscuro|cristal|negro|oscuro|claro)$/, (m) => ({ a: 'estilo', v: /iron|hierro/.test(m[1]) ? 'ironman' : /cristal oscuro|^oscuro/.test(m[1]) ? 'cristalOscuro' : /negro/.test(m[1]) ? 'negro' : 'cristal' })],
   [/^(?:cambia(?:te)? a|pon|usa|modo|ponte en)(?: el| la| modo| forma de| en)* (notch|isla(?: dinamica)?|dynamic island|gota|orbe|linea)$/, (m) => ({ a: 'forma', v: /isla|island/.test(m[1]) ? 'isla' : m[1] })],
@@ -191,7 +196,8 @@ const RULES = [
   [/^(?:(?:ponlo|ponmelo|muestralo|muestramelo|dejamelo|damelo|escribemelo)(?: (?:en (?:la )?pantalla|en texto|por escrito))|(?:muestra|muestrame|ensename|pon|ponme) (?:el texto|la respuesta|eso)(?: (?:en (?:la )?pantalla|en texto|por escrito|completo|completa))?)$/, () => ({ a: 'panel', v: 'mostrar' })],
   [/^(?:actualizate|(?:actualiza|actualizar)(?: a)? jarvis|(?:busca|hay|tienes)(?: (?:una|alguna))? (?:actualizacion|actualizaciones|version nueva|nueva version)(?: (?:tuya|de jarvis|disponible))?|instala la (?:actualizacion|version nueva|nueva version))$/, (m) => ({ a: 'actualizar', v: /^(?:busca|hay|tienes)/.test(m[0]) ? 'buscar' : '' })],
   [/^(?:abre|abrir|muestra|muestrame|ensename)(?: (?:a|el|la|tu|su|tus))*(?: (?:panel|centro de mando|jarvis|ventana principal|pantalla principal|ventana de jarvis|panel de jarvis|interfaz de jarvis))$/, () => ({ a: 'central' })],
-  [/^(?:ponte|usa|activa|cambia a|pon|quiero)(?: (?:el|la|tu))?(?: (?:armadura|traje|modo|aspecto))(?: de)?(?: la)? (mark|iron ?man|ultron|vision|maquina de guerra|war machine)$/, (m) => ({ a: 'central', v: /ultron/.test(m[1]) ? 'ultron' : /vision/.test(m[1]) ? 'vision' : /guerra|war/.test(m[1]) ? 'guerra' : 'mark' })],
+  [/^(?:ponte|usa|activa|cambia a|pon|quiero) (?:el|la|tu) (?:armadura|traje)(?: de)?$/, () => ({ a: 'central', v: 'mark' })], // «…de Jarvis»: el nombre del final ya se quitó
+  [/^(?:ponte|usa|activa|cambia a|pon|quiero)(?: (?:el|la|tu))?(?: (?:armadura|traje|modo|aspecto))(?: de)?(?: la)? (mark|jarvis|iron ?man|ultron|vision|maquina de guerra|war machine)$/, (m) => ({ a: 'central', v: /ultron/.test(m[1]) ? 'ultron' : /vision/.test(m[1]) ? 'vision' : /guerra|war/.test(m[1]) ? 'guerra' : 'mark' })],
   [/^(?:crea|crear|creame|haz|hazme|anade|agrega|configura|edita|cambia|abre|muestrame|quiero)(?: (?:crear|anadir|editar|una|mis?|las?|otra|nueva))* rutinas?(?: .*)?$/, () => ({ a: 'ajustes', v: 'rutinas' })],
   [/^(?:ejecuta|inicia|activa|pon|corre|lanza|empieza|start|run)(?: (?:mi|la|my|the))? (?:rutina|routine)(?: (?:de(?: la| los)?|del))? (.+)$/, (m, g) => ({ a: 'rutina', v: g(1) })],
   [/^(?:que|cuales)(?: son)?(?: mis)? rutinas(?: (?:tengo|hay|tienes))?$/, () => ({ a: 'rutinas' })],

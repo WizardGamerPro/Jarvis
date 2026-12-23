@@ -68,7 +68,7 @@ function orbe(g, w, h, s) {
 
 // Reactor Arc: anillos que se ensamblan al activarse y giran con la voz.
 function reactor(g, w, h, s) {
-  const R = Math.min(w, h) / 2 - 1, c = rgb(s.accent), gold = [255, 196, 84];
+  const R = Math.min(w, h) / 2 - 1, c = rgb(s.accent), gold = s.metal ? rgb(s.metal) : [255, 196, 84];
   const boot = Math.min(1, s.age / 0.9), ease = 1 - (1 - boot) ** 3, hot = mix(c, [255, 255, 255], 0.55);
   g.save(); g.translate(w / 2, h / 2); g.lineCap = 'butt';
   const ring = (r, lw, color, rot, seg, fill, from = 1) => {

@@ -61,8 +61,8 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 
 /* Iron Man */
 .s-ironman { font-family: "Bahnschrift", "Segoe UI Variable Text", "Segoe UI", sans-serif; }
-.s-ironman #label { letter-spacing: .06em; color: #ffc454; }
-.s-ironman #text { color: #dff8ff; text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 55%, transparent), 0 1px 2px #000; }
+.s-ironman #label { letter-spacing: .06em; color: var(--metal); }
+.s-ironman #text { color: var(--texto); text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 55%, transparent), 0 1px 2px #000; }
 .s-ironman button { border-radius: 5px; background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .s-ironman button:hover { background: color-mix(in srgb, var(--accent) 36%, transparent); }
 .s-ironman #visual { width: 54px; height: 54px; left: 12px; }

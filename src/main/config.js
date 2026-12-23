@@ -16,7 +16,9 @@ const DEFAULTS = {
   animacion: 'ondas',      // ondas | barras | orbe | reactor | holograma
   movimiento: 'elastico',  // suave | elastico | rapido
   acento: '#5ac8fa',
-  paleta: 'mark',          // mark | ultron | vision | guerra: armadura de la ventana principal
+  paleta: 'mark',          // mark (se muestra como «Jarvis») | ultron | vision | guerra: armadura de toda la aplicación
+  nucleo: 'holograma',     // holograma | reactor: centro de la ventana principal
+  moverSiempre: true,      // el centro se mueve aunque Windows tenga apagadas las animaciones
   brillo: '',              // color del brillo del borde; vacío = automático
   tamano: 1,
   cristalReal: true,
@@ -72,6 +74,7 @@ const DEFAULTS = {
 
 const ENUMS = {
   paleta: ['mark', 'ultron', 'vision', 'guerra'],
+  nucleo: ['holograma', 'reactor'],
   forma: ['notch', 'isla', 'gota', 'orbe', 'linea'],
   estilo: ['cristal', 'cristalOscuro', 'negro', 'ironman'],
   animacion: ['ondas', 'barras', 'orbe', 'reactor', 'holograma'],
@@ -85,6 +88,10 @@ const ENUMS = {
   memoria: ['minimo', 'equilibrado', 'rapido'],
   insercion: ['teclear', 'pegar'],
 };
+/** Color de acento de cada armadura (la energía de paleta.css). */
+const ACENTO = { mark: '#5ac8fa', ultron: '#ff5a45', vision: '#ffd84a', guerra: '#ff6a4d' };
+/** Al ponerse una armadura, el notch y los ajustes toman sus colores; después se puede elegir otro acento. */
+const conArmadura = (p) => (p && ACENTO[p.paleta] && !('acento' in p) ? { ...p, acento: ACENTO[p.paleta], brillo: p.paleta === 'mark' ? '' : ACENTO[p.paleta] } : p);
 const RANGES = {
   tamano: [0.8, 1.4], velocidad: [0.7, 1.5], volumenVoz: [0, 1],
   silencioAgente: [0.5, 2], silencioDictado: [0.4, 2], autoDetener: [5, 120],
@@ -128,6 +135,7 @@ function writeJson(file, value) {
 
 let current = sanitize(readJson(FILE, {}));
 module.exports = {
+  conArmadura,
   DATA, DEFAULTS, sanitize, readJson, writeJson,
   get: () => current,
   set(patch) { current = sanitize({ ...current, ...patch }, current); writeJson(FILE, current); return current; },

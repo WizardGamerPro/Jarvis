@@ -261,7 +261,7 @@ function openSettings(section) {
 }
 
 function applyConfig(patch) {
-  const before = cfg.get(), c = cfg.set(patch);
+  const before = cfg.get(), c = cfg.set(patch = cfg.conArmadura(patch));
   if (notch) { protect(); placeNotch(); }
   if (String(before.atajoAgente) !== String(c.atajoAgente) || String(before.atajoDictado) !== String(c.atajoDictado)) hotkeys.teclas({ agente: c.atajoAgente, dictado: c.atajoDictado });
   ui('config', vista(c)); toSettings('config', vista(c));
@@ -302,6 +302,8 @@ function refreshTray(clase = jarvis?.clase) {
     { label: 'Rodear en pantalla', sublabel: k.circulo, click: startCircle },
     { type: 'separator' },
     { label: `Volumen de la voz: ${Math.round(c.volumenVoz * 100)} %`, submenu: [100, 80, 60, 40, 20].map((v) => ({ label: v + ' %', click: () => applyConfig({ volumenVoz: v / 100 }) })) },
+    { label: 'Armadura', submenu: radio('paleta', [['mark', 'Jarvis'], ['ultron', 'Ultron'], ['vision', 'Vision'], ['guerra', 'Máquina de Guerra']]) },
+    { label: 'Centro de la ventana principal', submenu: radio('nucleo', [['holograma', 'Holograma'], ['reactor', 'Reactor Arc']]) },
     { label: 'Forma', submenu: radio('forma', [['notch', 'Notch'], ['isla', 'Isla dinámica'], ['gota', 'Gota'], ['orbe', 'Orbe'], ['linea', 'Línea']]) },
     { label: 'Estilo', submenu: radio('estilo', [['cristal', 'Cristal'], ['cristalOscuro', 'Cristal oscuro'], ['negro', 'Negro'], ['ironman', 'Iron Man']]) },
     { type: 'separator' },
@@ -494,7 +496,7 @@ app.whenReady().then(() => {
     w.on('status', () => { toSettings('status', status()); ui('ready', allReady()); log(`${w.name}: ${w.ready ? 'listo' : w.error || (w.proc ? 'cargando' : 'en reposo')}`); });
   }
   palabra.on('log', log);
-  palabra.on('message', (m) => { if (m.t === 'oido' && jarvis.phase === 'idle' && cfg.get().palabra) { log('palabra: oí ' + m.k); jarvis.tap('agente'); } });
+  palabra.on('message', (m) => { if (m.t === 'oido' && jarvis.phase === 'idle' && cfg.get().palabra && (m.k !== 'ULTRON' || cfg.get().paleta === 'ultron')) { log('palabra: oí ' + m.k); jarvis.tap('agente'); } });
   tts.on('started', () => {}); tts.on('message', (m) => { if (m.t === 'up') warmVoice(); });
   llm.on('started', () => llm.send({ t: 'honor', v: cfg.get().tratamiento.trim() }));
   createNotch();
