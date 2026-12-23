@@ -38,6 +38,9 @@
 - **Discos:** muestra qué ocupa espacio. Usted marca y todo va a la papelera.
 - **Memoria:** recuerda lo que usted le pide recordar, y lo olvida cuando se lo pide.
 - **Dos idiomas:** contesta en español o en inglés, según le hablen.
+- **Páginas web:** usted describe la página o la aplicación, por largo que sea el pedido, y la entrega en un solo archivo ya probado.
+- **Agentes de apoyo:** con claves gratuitas de OpenRouter o Groq, otros modelos ayudan cuando Gemini falla. No reciben su pantalla ni sus archivos.
+- **Google Home:** enciende y apaga luces y enchufes a través de Jarvis en el teléfono Android.
 - **Sus propias funciones:** puede conectarlo a otras direcciones web o a otro proveedor de inteligencia artificial.
 
 </details>
@@ -113,10 +116,14 @@ El clima, las noticias y las búsquedas consultan internet cuando usted los pide
 
 ## Cómo tenerlo
 
-> [!NOTE]
-> El instalador todavía no está publicado aquí, porque incluye voces y modelos de otras personas. Por ahora lo comparte directamente su autor.
+**[Descargar el instalador](https://github.com/WizardGamerPro/Jarvis/releases/latest/download/Instalar-Jarvis.exe)** (11 MB)
 
-Necesita Windows y 1,9 GB libres, más 3,1 GB si quiere conversar sin internet. No hace falta ser administrador.
+Sirve para instalarlo por primera vez y para actualizar uno que ya tenga, sin perder ajustes, claves ni notas. Descarga las voces y los modelos (1,4 GB) de las páginas de sus autores, comprueba cada archivo y, si se corta el internet, sigue donde iba. Si ya tiene Jarvis, baja solo lo que le falte.
+
+Necesita Windows 10 u 11 y unos 3,7 GB libres mientras instala; al terminar ocupa 1,9 GB, más 3,1 GB si quiere conversar sin internet. No hace falta ser administrador.
+
+> [!NOTE]
+> El instalador no lleva una firma comercial, así que Windows puede mostrar “Windows protegió su PC”. Si lo descargó de esta página, elija “Más información” y “Ejecutar de todas formas”.
 
 | Teclas | Qué hace |
 |---|---|
@@ -133,9 +140,9 @@ Necesita Windows y 1,9 GB libres, más 3,1 GB si quiere conversar sin internet. 
 | `src/main` | Órdenes, asistente, piloto, cuentas y actualizaciones |
 | `src/ui` | Ventanas, holograma y animaciones |
 | `src/workers` | Voz, reconocimiento y modelo de conversación |
-| `docs` | La página interactiva |
+| `docs` | Las imágenes de esta página |
 
-Los modelos de voz y de conversación no están en el repositorio, así que el código solo no basta para ejecutarlo.
+Los modelos de voz y de conversación no están en el repositorio, así que el código solo no basta para ejecutarlo: use el instalador.
 
 ---
 

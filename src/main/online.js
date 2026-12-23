@@ -3,7 +3,7 @@
 const fs = require('fs');
 const { agent, reader, attached, viewer, inEnglish, como, EDITOR } = require('../workers/persona');
 const { DECLARATIONS } = require('./skills');
-const { PROMPT } = require('./piloto'), { PEDIDO } = require('./informe');
+const { PROMPT } = require('./piloto'), { PEDIDO } = require('./informe'), { PROMPT: PAGINA } = require('./pagina');
 
 const MODEL = 'gemini-3.5-flash-lite';
 // En orden: si uno está saturado, sin cupo o retirado, se prueba el siguiente. El último no admite "minimal".
@@ -23,7 +23,7 @@ function wav(chunks) {
   return b.toString('base64');
 }
 class OnlineError extends Error { constructor(kind, msg) { super(msg); this.kind = kind; } }
-const SISTEMA = (kind, honor, facts, lang, paleta) => como({ ask: () => agent(honor, facts), read: () => reader(honor), attached: () => attached(honor), screen: () => viewer(honor), task: () => EDITOR, piloto: () => PROMPT, informe: () => PEDIDO(new Date().toLocaleDateString('es-CO', { dateStyle: 'full' })) }[kind]() + (lang === 'en' ? inEnglish(honor) : ''), paleta);
+const SISTEMA = (kind, honor, facts, lang, paleta) => como({ ask: () => agent(honor, facts), read: () => reader(honor), attached: () => attached(honor), screen: () => viewer(honor), task: () => EDITOR, web: () => PAGINA, piloto: () => PROMPT, informe: () => PEDIDO(new Date().toLocaleDateString('es-CO', { dateStyle: 'full' })) }[kind]() + (lang === 'en' ? inEnglish(honor) : ''), paleta);
 /** Esquema de Gemini (STRING, OBJECT…) al de JSON Schema que usan los proveedores compatibles con OpenAI. */
 const esquema = (s) => (Array.isArray(s) ? s.map(esquema) : s && typeof s === 'object' ? Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'type' && typeof v === 'string' ? v.toLowerCase() : esquema(v)])) : s);
 const idDe = (c) => c.id || 'call_' + c.name;
@@ -35,18 +35,22 @@ function aOpenAI(m) {
   return [{ role: m.role === 'model' ? 'assistant' : 'user', content: m.parts.map((p) => p.text || '').join('') }];
 }
 
+const libre = (a) => !a.error && !(a.hasta > Date.now());
 class Online {
   /** crypto: { encrypt(texto) → Buffer, decrypt(Buffer) → texto } */
   constructor({ file, crypto, log = () => {}, base = 'https://generativelanguage.googleapis.com', firstMs = 7000, stallMs = 6000, isOnline = () => true }) {
     Object.assign(this, { file, crypto, log, base, firstMs, stallMs, isOnline });
-    this.history = []; this.last = 0; this.busy = {}; this.pausedUntil = 0; this.error = null; this.ctl = null; this.key = ''; this.alt = null; this.tools = () => DECLARATIONS;
+    this.history = []; this.last = 0; this.busy = {}; this.pausedUntil = 0; this.error = null; this.ctl = null; this.key = ''; this.alt = null; this.apoyos = []; this.tools = () => DECLARATIONS;
     try { this.key = crypto.decrypt(fs.readFileSync(file)); } catch { /* sin clave guardada, o de otro usuario de Windows */ }
   }
   get hasKey() { return !!this.key; }
   /** Otro proveedor compatible con OpenAI: { url, modelo, clave }; null vuelve a Gemini. */
   setAlt(alt) { this.abort(); this.alt = alt?.url && alt?.modelo ? alt : null; this.error = null; this.pausedUntil = 0; }
   get quien() { return this.alt ? 'El proveedor' : 'Google'; }
-  available() { return (this.alt || this.hasKey) && !this.error && Date.now() >= this.pausedUntil && this.isOnline(); }
+  /** Agentes de apoyo (ver apoyos.js): entran cuando el principal falla; las páginas web las escriben primero ellos. */
+  setApoyos(l) { this.apoyos = l; }
+  get listo() { return (this.alt || this.hasKey) && !this.error && Date.now() >= this.pausedUntil; }
+  available() { return (this.listo || this.apoyos.some((a) => libre(a))) && this.isOnline(); }
   /** Comprueba la clave con Google y solo entonces la guarda cifrada. */
   async setKey(raw) {
     const key = String(raw || '').trim();
@@ -86,12 +90,19 @@ class Online {
     return new OnlineError('servicio', `${quien} respondió con el error ${status}.`);
   }
   /** Va al proveedor propio salvo que haya archivos que no son imágenes y Gemini sí pueda leerlos. */
-  generate(kind, text, o = {}) {
+  async generate(kind, text, o = {}) {
     const docs = [o.file].flat().some((x) => x && !/^image\//.test(x.mime));
-    return this.alt && !(docs && this.hasKey) ? this.openai(kind, text, o) : this.gemini(kind, text, o);
+    const principal = () => (this.alt && !(docs && this.hasKey) ? this.openai(kind, text, o) : this.gemini(kind, text, o));
+    const turnos = o.image || o.file ? [] : this.apoyos.filter((a) => a.para.includes(kind) && libre(a)).map((apoyo) => () => this.openai(kind, text, { ...o, facts: '', apoyo })); // ni pantallas, ni archivos, ni lo que recuerda del usuario
+    if (!turnos.length) return principal();
+    if (this.listo) turnos[kind === 'web' ? 'push' : 'unshift'](principal);
+    for (const [i, turno] of turnos.entries()) try { return await turno(); } catch (e) {
+      if (i === turnos.length - 1 || (kind === 'ask' && e.parcial)) throw e; // lo ya dicho en voz alta no se repite
+      this.log('en línea: sigue otro agente');
+    }
   }
   /** Devuelve { text, calls, parts } o lanza OnlineError. Si se interrumpe, { text, aborted: true }. */
-  async gemini(kind, text, { max = 260, honor = '', paleta = '', audio = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, dificil = false, calma = kind === 'informe', onChunk = () => {} } = {}) { // calma: textos muy largos, que tardan más en empezar
+  async gemini(kind, text, { max = 260, honor = '', paleta = '', audio = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, dificil = false, calma = ['informe', 'web'].includes(kind), onChunk = () => {} } = {}) { // calma: textos muy largos, que tardan más en empezar
     if (kind === 'ask' && Date.now() - this.last > IDLE_MS) this.reset();
     const ctl = this.ctl = new AbortController(), t0 = Date.now();
     let timer, late = false, full = '', held = '', first = 0, usado = '';
@@ -104,7 +115,7 @@ class Online {
           systemInstruction: { parts: [{ text: SISTEMA(kind, honor, facts, lang, paleta) }] },
           contents: [...this.hilo(kind), { role: 'user', parts: [...[image].flat().filter(Boolean).map((data) => ({ inlineData: { mimeType: 'image/jpeg', data } })), ...[file].flat().filter(Boolean).map((x) => ({ inlineData: { mimeType: x.mime, data: x.data } })), ...(audio ? [{ inlineData: { mimeType: 'audio/wav', data: audio } }] : []), { text }] }],
           ...(kind === 'ask' ? { tools: [{ functionDeclarations: this.tools() }], ...(force ? { toolConfig: { functionCallingConfig: { mode: 'ANY' } } } : {}) } : {}),
-          generationConfig: { maxOutputTokens: max * 2 + 300, thinkingConfig: { thinkingLevel: image || kind === 'piloto' || model === MODELS[2] ? 'low' : 'minimal' } },
+          generationConfig: { maxOutputTokens: max * 2 + 300, thinkingConfig: { thinkingLevel: image || kind === 'piloto' || kind === 'web' || model === MODELS[2] ? 'low' : 'minimal' } },
         }),
       });
     try {
@@ -161,22 +172,27 @@ class Online {
     if (kind === 'ask' && !calls.length) this.note(text, full);
     if ((kind === 'read' || kind === 'attached') && o.note) this.note(o.note, full);
     if (kind === 'screen') this.note(`(Sobre la pantalla) ${text}`, full);
+    if (['read', 'attached', 'screen'].includes(kind) && this.history.length) this.history.at(-1).privado = true;
     this.log(`en línea (${usado}): ${first} ms hasta el primer texto, ${Date.now() - t0} ms en total`);
-    return { text: full, calls, parts };
+    return { text: full, calls, parts, stop };
   }
-  falla(e, ctl, late, full) {
+  falla(e, ctl, late, full, apoyo) {
     if (ctl.signal.aborted && !late) return { text: full, aborted: true };
-    const err = e instanceof OnlineError ? e : new OnlineError('red', late ? `${this.quien} tardó demasiado.` : `Sin conexión con ${this.alt ? 'su proveedor' : 'Google'}.`);
+    const err = e instanceof OnlineError ? e : new OnlineError('red', late ? `${this.quien} tardó demasiado.` : `Sin conexión con ${this.alt ? 'su proveedor' : 'Google'}.`); err.parcial = full;
+    if (apoyo) {
+      if (err.kind === 'clave' || err.kind === 'modelo') apoyo.error = err.message; else if (err.kind !== 'vacio') apoyo.hasta = Date.now() + (err.kind === 'limite' ? 5 : 1) * 60000;
+      this.log(`en línea: ${apoyo.nombre}: ${err.message}`); throw err;
+    }
     if (err.kind === 'clave' || err.kind === 'modelo') this.error = err.message;
     else if (err.kind !== 'vacio') this.pausedUntil = Date.now() + (err.kind === 'limite' ? 5 * 60000 : 30000);
     this.log(`en línea: ${err.message} Sigue el modelo local.`);
     throw err;
   }
   /** Lo mismo con un proveedor compatible con OpenAI (OpenAI, Groq, DeepSeek, OpenRouter, Ollama, Claude…). */
-  async openai(kind, text, { max = 260, honor = '', paleta = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, onChunk = () => {} } = {}) {
+  async openai(kind, text, { max = 260, honor = '', paleta = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, apoyo = null, onChunk = () => {} } = {}) {
     if (kind === 'ask' && Date.now() - this.last > IDLE_MS) this.reset();
-    const ctl = this.ctl = new AbortController(), t0 = Date.now(), a = this.alt;
-    let timer, late = false, full = '', held = '', first = 0; const usado = 'su proveedor';
+    const ctl = this.ctl = new AbortController(), t0 = Date.now(), a = apoyo || this.alt;
+    let timer, late = false, full = '', held = '', first = 0; let usado = 'su proveedor';
     const watch = (ms) => { clearTimeout(timer); timer = setTimeout(() => { late = true; ctl.abort(); }, ms); };
     try {
       const files = [file].flat().filter(Boolean);
@@ -189,15 +205,15 @@ class Online {
         method: 'POST', signal: ctl.signal,
         headers: { 'content-type': 'application/json', ...(a.clave ? { authorization: 'Bearer ' + a.clave } : {}) },
         body: JSON.stringify({
-          model: a.modelo, stream: true, max_tokens: max * 2 + 300,
-          messages: [{ role: 'system', content: SISTEMA(kind, honor, facts, lang, paleta) }, ...this.hilo(kind).flatMap(aOpenAI), { role: 'user', content: user }],
+          ...(apoyo ? { model: a.modelos[0], ...(a.modelos[1] ? { models: a.modelos } : {}), ...a.extra } : { model: a.modelo }), stream: true, max_tokens: max * 2 + 300 + (a.aire || 0),
+          messages: [{ role: 'system', content: SISTEMA(kind, honor, facts, lang, paleta) }, ...(apoyo ? (kind === 'ask' ? this.history.filter((t) => t.length === 2 && !t.privado).flat() : []) : this.hilo(kind)).flatMap(aOpenAI), { role: 'user', content: user }],
           ...(kind === 'ask' ? { tools, ...(force ? { tool_choice: 'required' } : {}) } : {}),
         }),
       });
       if (!r.ok) throw this.failure(r.status, await r.json().catch(() => null), 'El proveedor');
       const dec = new TextDecoder(), acc = []; let buf = '', stop = '';
       for await (const part of r.body) {
-        watch(this.stallMs * 2);
+        watch(this.stallMs * (apoyo ? 4 : 2));
         buf += dec.decode(part, { stream: true }).replace(/\r/g, '');
         for (let i; (i = buf.indexOf('\n')) >= 0;) {
           const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
@@ -206,6 +222,7 @@ class Online {
           if (data === '[DONE]') { stop ||= 'STOP'; continue; }
           const j = JSON.parse(data);
           if (j.error) throw this.failure(+j.error.code || 500, j, 'El proveedor');
+          if (apoyo && j.model) usado = `${a.nombre}, ${j.model}`;
           const ch = j.choices?.[0]; if (!ch) continue;
           if (ch.finish_reason) stop = ch.finish_reason === 'length' ? 'MAX_TOKENS' : 'STOP';
           for (const tc of ch.delta?.tool_calls || []) { const c = acc[tc.index ?? 0] ||= { id: '', name: '', args: '' }; first ||= Date.now() - t0; c.id ||= tc.id || ''; c.name += tc.function?.name || ''; c.args += tc.function?.arguments || ''; }
@@ -217,7 +234,7 @@ class Online {
       const calls = acc.filter((c) => c?.name).map((c) => ({ name: c.name, args: args(c.args), id: c.id || 'call_' + c.name }));
       clearTimeout(timer);
       return await this.cierre(kind, text, { max, honor, paleta, facts, lang, note, force, onChunk }, { full, held, calls, parts: calls.map((c) => ({ functionCall: c })), stop, first, t0, usado });
-    } catch (e) { return this.falla(e, ctl, late, full); } finally { clearTimeout(timer); if (this.ctl === ctl) this.ctl = null; }
+    } catch (e) { return this.falla(e, ctl, late, full, apoyo); } finally { clearTimeout(timer); if (this.ctl === ctl) this.ctl = null; }
   }
   /** Prueba un proveedor antes de usarlo: una respuesta corta. */
   async pruebaAlt(alt) {

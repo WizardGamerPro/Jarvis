@@ -87,7 +87,7 @@ $('#rutinaNueva').onclick = () => set({ rutinas: [...cfg.rutinas, { id: 'r' + Da
 
 // Lección: el usuario repite los nombres y lee un poco; Jarvis aprende cómo los dice.
 let enLeccion = false; const NOMBRES = { JARVIS: 'Jarvis', ULTRON: 'Hey Ultron' };
-const leccion = async (v) => { const hay = await api.invoke('leccion', v); $('#leccionOlvida').hidden = !hay; if (!enLeccion) $('#leccionBoton').textContent = hay ? 'Repetir' : 'Empezar'; };
+const leccion = async (v) => { const hay = await api.invoke('leccion', v); $('#leccionOlvida').hidden = !hay; if (!enLeccion) $('#leccionBoton').textContent = hay ? 'Volver a entrenar' : 'Entrenar'; };
 $('#leccionBoton').onclick = () => { enLeccion = !enLeccion; $('#leccionBoton').textContent = 'Cancelar'; $('#leccion').textContent = enLeccion ? 'Preparando el detector…' : 'Lección cancelada.'; leccion(enLeccion ? 'empieza' : 'cancela'); };
 $('#leccionOlvida').onclick = () => { enLeccion = false; $('#leccion').textContent = 'Olvidado. Solo queda el detector de fábrica.'; leccion('cancela').then(() => leccion('olvida')); };
 api.on('leccion', (m) => {
@@ -170,6 +170,11 @@ $('#propioForm').onsubmit = async (e) => {
   $('#propioEstado').textContent = r.ok ? 'Funciona. Jarvis ya lo usa.' : r.msg; if (r.ok) i.value = '';
 };
 $('#propioQuitar').onclick = () => api.invoke('cerebroQuitar');
+for (const f of document.querySelectorAll('.apoyo')) {
+  const id = f.dataset.id, i = f.querySelector('input'), b = f.querySelector('button'), s = f.querySelector('small');
+  f.onsubmit = async (e) => { e.preventDefault(); b.disabled = true; s.textContent = 'Probando…'; const r = await api.invoke('apoyoGuardar', { id, clave: i.value }).catch(() => ({ ok: false, msg: 'No se pudo completar.' })); b.disabled = false; s.textContent = r.ok ? 'Conectado.' : r.msg; f.dataset.aviso = r.ok ? '' : r.msg; if (r.ok) i.value = ''; };
+  f.querySelector('.crear').onclick = () => api.send('apoyoCrear', id); f.querySelector('.quitar').onclick = () => api.invoke('apoyoQuitar', id);
+}
 $('#funcionNueva').onclick = () => set({ funciones: [...cfg.funciones, { id: Date.now().toString(36).slice(-8), nombre: 'Mi función', descripcion: '', url: '', metodo: 'GET', cabecera: 'bearer', confirmar: false }] });
 // ---------- Carpetas de búsqueda ----------
 const carpetasActuales = () => (cfg.carpetas.length ? cfg.carpetas : cfg.carpetasDeSiempre);
@@ -216,6 +221,7 @@ function conversation() {
   $$('.propio').forEach((x) => { x.hidden = cfg.cerebro !== 'propio'; });
   if (!$('#propioForm').querySelector('button').disabled) $('#propioEstado').textContent = cfg.cerebro !== 'propio' ? '' : (last.online.error && cfg.cerebroUrl ? last.online.error + ' ' : '') + (last.propias.cerebro ? 'Clave guardada.' : 'Sin clave. Ollama en este equipo no la necesita.');
   $('#propioQuitar').hidden = !last.propias.cerebro;
+  for (const f of document.querySelectorAll('.apoyo')) { const a = last.propias.apoyos.find((x) => x.id === f.dataset.id); f.querySelector('small').textContent = f.dataset.aviso || (a ? a.error || 'Conectado.' : { openrouter: '50 pedidos gratis al día, sin tarjeta.', groq: '100 pedidos gratis al día, sin tarjeta.' }[f.dataset.id]); f.querySelector('.quitar').hidden = !a; f.querySelector('.crear').hidden = !!a; }
   for (const f of cfg.funciones) { const m = $('#fclave_' + f.id); if (m) m.textContent = last.propias.funciones.includes(f.id) ? 'Guardada, cifrada.' : 'Sin clave.'; }
   const { hasKey, error } = last.online, on = cfg.conversacion === 'auto';
   $('#lead').textContent = on && hasKey ? 'Su voz se procesa en este equipo. El texto de la conversación va a Google cuando hay internet.' : 'Todo se procesa en este equipo. Su voz y sus textos no salen de aquí.';

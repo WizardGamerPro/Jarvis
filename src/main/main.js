@@ -50,7 +50,8 @@ const hotkeys = new Hotkeys(win32); hotkeys.teclas({ agente: cfg.get().atajoAgen
 const ui = (ch, data) => { if (ch === 'hoja') return openSheet(data); if (ch === 'informe') return openReport(data); if (ch === 'clase') enClase(data); if (ch === 'config' && informe) informe.webContents.send('ui:config', data); if (ch === 'config' && hoja) hoja.webContents.send('ui:config', data); if (notch && !notch.isDestroyed()) notch.webContents.send('ui:' + ch, data); if (ch === 'history') toSettings('history'); if (DE_CENTRAL.has(ch)) toCentral(ch, data); };
 const DE_CENTRAL = new Set(['view', 'partial', 'speech', 'paso', 'history', 'config', 'ready']), toCentral = (ch, data) => { if (central && !central.isDestroyed()) central.webContents.send('ui:' + ch, data); };
 const toSettings = (ch, data) => { if (ajustes && !ajustes.isDestroyed()) ajustes.webContents.send('ui:' + ch, data); };
-const status = () => ({ propias: { cerebro: !!secretos.get('cerebro'), funciones: cfg.get().funciones.filter((f) => secretos.get('f_' + f.id)).map((f) => f.id) }, search: { hasKey: search.hasKey, error: search.error }, accounts: accounts.status, memory: memory.items, fish: { hasKey: fish.hasKey, error: fish.error }, online: { hasKey: online.hasKey, error: online.error, model: ONLINE_MODEL }, ...Object.fromEntries(Object.entries({ stt, tts, llm }).map(([k, w]) => [k, { ready: w.ready, error: w.error, resting: !w.proc && !w.error }])) });
+const status = () => ({ propias: { apoyos: online.apoyos.map((a) => ({ id: a.id, error: a.error || '' })), cerebro: !!secretos.get('cerebro'), funciones: cfg.get().funciones.filter((f) => secretos.get('f_' + f.id)).map((f) => f.id) }, search: { hasKey: search.hasKey, error: search.error }, accounts: accounts.status, memory: memory.items, fish: { hasKey: fish.hasKey, error: fish.error }, online: { hasKey: online.hasKey, error: online.error, model: ONLINE_MODEL }, ...Object.fromEntries(Object.entries({ stt, tts, llm }).map(([k, w]) => [k, { ready: w.ready, error: w.error, resting: !w.proc && !w.error }])) });
+const apoyos = require('./apoyos'), { APOYOS } = apoyos, ponApoyos = async () => online.setApoyos(await apoyos.lista((id) => secretos.get('apoyo_' + id)));
 /** El proveedor propio, si el usuario lo eligió. */
 const altDe = (c) => (c.cerebro === 'propio' ? { url: c.cerebroUrl, modelo: c.cerebroModelo, clave: secretos.get('cerebro') } : null);
 const allReady = () => [stt, tts].every((w) => w.ready || !w.proc);
@@ -188,7 +189,7 @@ function openWriter() {
 const closeWriter = () => { if (escribir && !escribir.isDestroyed()) escribir.destroy(); escribir = null; };
 /** true, o por qué no se pudo enviar. */
 function sendWritten(p) {
-  const text = String(p?.text || '').trim().slice(0, 8000), list = [];
+  const text = String(p?.text || '').trim().slice(0, 30000), list = [];
   for (const x of Array.isArray(p?.list) ? p.list.slice(0, 5) : []) {
     const name = path.basename(String(x?.name || 'archivo')).slice(0, 120);
     if (typeof x?.image === 'string' && /^[A-Za-z0-9+/=]{1,12000000}$/.test(x.image)) { list.push({ name, image: x.image }); continue; }
@@ -313,6 +314,7 @@ function refreshTray(clase = jarvis?.clase) {
     { label: 'Analizar discos', click: () => disk.start() },
     { label: 'Mis informes', click: () => { jarvis.interrupt(); jarvis.process('mis informes'); } },
     { label: clase ? 'Terminar la clase' : 'Modo clase', click: () => { jarvis.interrupt(); jarvis.process(jarvis.clase ? 'termina la clase' : 'modo clase'); } },
+    { label: 'Entrenar mi voz', click: () => openSettings('voz') },
     { label: 'Rodear en pantalla', sublabel: k.circulo, click: startCircle },
     { type: 'separator' },
     { label: `Volumen de la voz: ${Math.round(c.volumenVoz * 100)} %`, submenu: [100, 80, 60, 40, 20].map((v) => ({ label: v + ' %', click: () => applyConfig({ volumenVoz: v / 100 }) })) },
@@ -440,6 +442,12 @@ function wireIpc() {
     await online.pruebaAlt(alt); if (k) secretos.set('cerebro', k); online.setAlt(altDe(c));
   }));
   handle('cerebroQuitar', () => { secretos.set('cerebro', ''); online.setAlt(altDe(cfg.get())); toSettings('status', status()); });
+  handle('apoyoGuardar', (d) => safe(async () => {
+    const a = APOYOS[d?.id], k = String(d?.clave || '').trim(); if (!a) return;
+    if (!k) throw falta('Pegue primero la clave.');
+    const [p] = await apoyos.lista((id) => (id === d.id ? k : '')); await online.pruebaAlt({ url: a.url, modelo: p.modelos[0], clave: k }); secretos.set('apoyo_' + d.id, k); await ponApoyos();
+  }));
+  handle('apoyoQuitar', async (id) => { if (APOYOS[id]) { secretos.set('apoyo_' + id, ''); await ponApoyos(); toSettings('status', status()); } }); on('apoyoCrear', (id) => APOYOS[id] && shell.openExternal(APOYOS[id].crear));
   handle('elegirCarpeta', async (d, e) => { const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Carpeta donde Jarvis puede buscar', properties: ['openDirectory'] }); return r.canceled ? '' : r.filePaths[0] || ''; });
   handle('funcionClave', (d) => { if (cfg.get().funciones.some((f) => f.id === d?.id)) secretos.set('f_' + d.id, String(d.clave || '')); toSettings('status', status()); });
   handle('calAdd', (u) => safe(() => accounts.addCalendar(u))); handle('calDel', (i) => { accounts.removeCalendar(+i); toSettings('status', status()); });
@@ -463,7 +471,7 @@ function wireIpc() {
   handle('refreshApps', () => tools.refreshApps());
   on('demo', demo);
   on('testVoice', () => { jarvis.interrupt(); jarvis.mode = 'agente'; jarvis.said = []; jarvis.say(jarvis.h('Buenas%. Todos los sistemas están en línea. ¿En qué puedo ayudarle?')); });
-  on('command', (t) => { const text = String(t || '').trim().slice(0, 1000); if (text) { jarvis.interrupt(); jarvis.process(text); } });
+  on('command', (t) => { const text = String(t || '').trim().slice(0, 30000); if (text) { jarvis.interrupt(); jarvis.process(text); } });
   on('openNotes', () => tools.openNotes());
   on('openData', () => shell.openPath(cfg.DATA));
 }
@@ -512,7 +520,7 @@ app.whenReady().then(() => {
     ...(TEST && process.env.JARVIS_GOOGLE ? { base: process.env.JARVIS_GOOGLE } : {}),
   });
   secretos = new funciones.Secretos({ file: path.join(cfg.DATA, TEST ? 'claves-propias-prueba.bin' : 'claves-propias.bin'), crypto: { encrypt: (t) => safeStorage.encryptString(t), decrypt: (b) => safeStorage.decryptString(b) } });
-  online.tools = () => [...DECLARATIONS, ...funciones.declaraciones(cfg.get().funciones)]; online.setAlt(altDe(cfg.get()));
+  online.tools = () => [...DECLARATIONS, ...funciones.declaraciones(cfg.get().funciones)]; online.setAlt(altDe(cfg.get())); ponApoyos(); setInterval(ponApoyos, 12 * 3600000);
   disk = new Disk({ preload: path.join(ROOT, 'src', 'preload.js'), log, test: TEST, onDone: (text) => { if (jarvis.phase === 'idle') { jarvis.mode = 'agente'; jarvis.said = []; jarvis.say(jarvis.h(text), { quick: true }); } } });
   // Poco espacio: un aviso de Windows al día, sin interrumpir con la voz.
   const lowSpace = () => { const l = drives().filter((d) => d.free < 5 * 1073741824 && d.total > 30 * 1073741824); if (l.length && Date.now() - warned > 86400000) { warned = Date.now(); tray?.displayBalloon({ title: 'Queda poco espacio', content: l.map((d) => `${d.root[0]}: ${gb(d.free)} libres`).join(', ') + '. Diga "analiza mi disco".' }); } };

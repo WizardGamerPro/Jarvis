@@ -1,7 +1,7 @@
 'use strict';
 // Director de orquesta: sesiones de escucha, dictado, órdenes, conversación y voz.
 const path = require('path');
-const { shell } = require('electron');
+const { shell, BrowserWindow, session } = require('electron');
 const clip = require('./clip');
 const cfg = require('./config');
 const { trato, frase } = require('../workers/persona');
@@ -9,7 +9,7 @@ const intents = require('./intents');
 const fs = require('fs');
 const tools = require('./tools');
 const en = require('./en'), docs = require('./docs'), web = require('./web');
-const files = require('./files'), rutinas = require('./rutinas'), crear = require('./crear');
+const files = require('./files'), rutinas = require('./rutinas'), crear = require('./crear'), pagina = require('./pagina'), casa = require('./casa');
 const skills = require('./skills');
 const funciones = require('./funciones');
 const piloto = require('./piloto');
@@ -31,6 +31,8 @@ const FILEISH = /\b(?:ultim[oa]s?|recientes?|nuev[oa]|descarg\w+|baj(?:e|ado|ada
 const diskFolder = (v) => tools.ON_DISK.test(intents.norm(v || ''));
 const vague = (x) => !diskFolder(x.v) && !(x.a === 'abrir' && tools.conocido(x.v || '')) && (['recordatorio_incompleto', 'recordar', 'musica'].includes(x.a) || ['abrir', 'cerrar_app'].includes(x.a) && x.v && (x.v.split(/\s+/).length >= 4 || (/\s/.test(x.v) && FILEISH.test(intents.norm(x.v))) || /^(?:lo|algo|ese|esa|eso|esto|otro|otra|todo)\b/.test(intents.norm(x.v))));
 const LLM = path.join(__dirname, '..', '..', 'models', 'gemma-4-E2B-it-Q4_K_M.gguf');
+/** Un pedido largo de crear algo se usa con sus palabras completas, no con el resumen del modelo ni sin el comienzo. */
+const entero = (acts, text) => (text.length > 400 ? acts?.map((x) => (x.a === 'crear' ? { ...x, v: text } : x)) ?? acts : acts);
 const LLM_ALLOWED = new Set(['abrir', 'cerrar_app', 'buscar', 'musica', 'volumen', 'silenciar', 'media', 'brillo', 'temporizador', 'captura', 'sistema', 'hora', 'fecha', 'bateria', 'calculo', 'archivo', 'clima', 'dolar', 'noticias', 'leer']);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -233,7 +235,7 @@ class Assistant {
       }
       acts = acts || this.otraCita(text);
       const own = acts ? null : rutinas.find(cfg.get().rutinas, text);
-      acts = acts || (own ? [{ a: 'rutina', id: own.id }] : intents.parse(text));
+      acts = acts || (own ? [{ a: 'rutina', id: own.id }] : entero(intents.parse(text), text));
       const backup = acts && this.useOnline && !f && acts.some(vague) ? acts : null;
       if (backup) acts = null;
       const done = acts ? await this.runAll(acts, alive) : false;
@@ -419,6 +421,7 @@ class Assistant {
         return { say: this.h('Listo%.'), quick: true };
       case 'redactar': return this.compose(act, alive, prev);
       case 'crear': return this.crear(act, alive);
+      case 'casa': return this.casa(act);
       case 'transformar': return this.transform(act, alive);
       default: return false;
     }
@@ -482,11 +485,11 @@ class Assistant {
   }
   /** Tareas de texto: en línea si se puede; si no, despierta el modelo local. */
   async runTask(text, max, alive) {
-    const r = await this.tryOnline('task', text, { max });
+    const r = await this.tryOnline('task', text, { max, calma: max > 2000 });
     if (r || !alive()) return r || { text: '', aborted: true };
     const no = await this.wakeLlm(alive);
     if (no || !alive()) return { text: '', no };
-    return this.generate('task', text, { max });
+    return this.generate('task', text, { max: Math.min(max, 1400) });
   }
   generate(kind, text, { onChunk = () => {}, max } = {}) {
     return new Promise((resolve) => {
@@ -521,11 +524,11 @@ class Assistant {
     };
     if (this.informe?.r && Date.now() - this.online.last > 10 * 60000) this.recuerdaInforme(); // el hilo caduca, pero el informe sigue a la vista
     if (this.useOnline) this.view('thinking', { text, sub: 'pensando en línea' });
-    let r = await this.tryOnline('ask', stamp + text, { onChunk, audio, facts: this.memory.prompt() });
+    let r = await this.tryOnline('ask', stamp + text + (text.length > 400 ? skills.LARGO : ''), { max: text.length > 400 ? 1500 : 260, onChunk, audio, facts: this.memory.prompt() });
     if (!alive()) return;
     if (!r && spoken) { r = { text: '' }; sp = new T.SentenceSplitter(); } // se cortó a mitad: vale lo dicho, sin la frase incompleta
     if (r?.calls?.length) {
-      const acts = skills.toActs(r.calls).filter((x) => x.a !== 'habla' || en.pideIdioma(text));
+      const acts = entero(skills.toActs(r.calls).filter((x) => x.a !== 'habla' || en.pideIdioma(text)), text);
       this.log('interpretado: ' + r.calls.map((c) => c.name).join(', '));
       this.said = []; // runAll dice el resultado
       const ok = acts.length && await this.runAll(acts, alive);
@@ -992,19 +995,50 @@ class Assistant {
   /** Word, Excel o texto con lo que redacta el modelo, en <carpeta>\Jarvis. */
   async crear(act, alive) {
     if (!act.v) return { say: this.h('¿Qué quiere que contenga%?'), listen: true, followup: (t) => (intents.parse(t) ? null : [{ ...act, v: t }]) };
+    if (act.tipo === 'web') return this.pagina(act, alive);
     const que = { word: 'un documento de Word', excel: 'una hoja de Excel', texto: 'un archivo de texto' }[act.tipo] || 'un documento de Word';
     this.view('thinking', { text: act.v, sub: 'creando el archivo' });
-    const r = await this.runTask(`Vas a crear ${que} con esto: ${act.v}\n\n${crear.PEDIDO[act.tipo] || crear.PEDIDO.word}\nEn la primera línea escribe «NOMBRE: » y un nombre corto para el archivo, de máximo seis palabras; después, el contenido.`, 1400, alive);
+    const r = await this.runTask(`Vas a crear ${que} con esto: ${act.v}\n\n${crear.PEDIDO[act.tipo] || crear.PEDIDO.word}\nEn la primera línea escribe «NOMBRE: » y un nombre corto para el archivo, de máximo seis palabras; después, el contenido.`, act.v.length > 400 ? 8000 : 1400, alive);
     if (r.no || !alive()) return r.no || null;
     let text = (r.text || '').trim(), nom = act.nombre;
     const m = text.match(/^\s*\**NOMBRE\**\s*:\s*(.+)\r?\n/i); if (m) { nom ||= m[1].replace(/\*/g, ''); text = text.slice(m[0].length).trim(); }
     if (!text) throw new Error(r.error || 'sin texto');
+    return this.entrega(act, nom || act.v.split(/\s+/).slice(0, 6).join(' '), text);
+  }
+  async entrega(act, nom, text) {
     const lugar = { escritorio: ['desktop', 'el Escritorio'], descargas: ['downloads', 'Descargas'] }[act.carpeta] || ['documents', 'Documentos'];
-    const file = crear.guarda(this.app.getPath(lugar[0]), act.tipo, nom || act.v.split(/\s+/).slice(0, 6).join(' '), text);
+    const file = crear.guarda(this.app.getPath(lugar[0]), act.tipo, nom, text);
     this.log(`archivo creado: ${path.basename(file)}`);
     const e = await shell.openPath(file), n = path.basename(file, path.extname(file));
     if (e) { this.log(`abrir archivo creado: ${e}`); return this.h(`Listo%. Guardé ${n} en ${lugar[1]}, carpeta Jarvis.`); }
     return this.h(`Listo%. Guardé ${n} en ${lugar[1]}, carpeta Jarvis, y lo abrí.`);
+  }
+  /** Página o aplicación web en un solo archivo. Solo en línea: el modelo local no da para tanto. */
+  async pagina(act, alive) {
+    if (!this.useOnline) return this.h('Para crear páginas web necesito la conversación en línea%.');
+    const paso = (sub) => { if (alive()) this.view('thinking', { text: act.v.slice(0, 200), sub }); }; paso('diseñando la página');
+    let antes = 0, visto = 0, r;
+    const piensa = (t, ya) => { antes = ya; visto = 0; return this.online.generate('web', t, { max: 30000, dificil: true, onChunk: (c) => { const n = Math.floor((antes += c.length) / 1000); if (n > visto) { visto = n; paso(`escribiendo la página: ${n} mil letras`); } } }); };
+    try { r = await pagina.crea({ pedido: act.v, piensa, alive, paso, revisa: (h) => pagina.prueba(h, { BrowserWindow, session }) }); } catch (e) {
+      if (!alive()) return null; this.log('página: ' + e.message);
+      return this.h(e.kind === 'limite' ? 'Se acabó el uso gratuito por ahora%. Inténtelo en unos minutos.' : 'No pude terminar la página%. Inténtelo otra vez en un momento.');
+    }
+    if (!r) return null;
+    this.log(`página: ${r.html.length} letras, ${r.errores.length} errores${r.errores.length ? ': ' + r.errores.join(' | ') : ''}`);
+    const dicho = await this.entrega({ ...act, tipo: 'web' }, act.nombre || r.nombre, r.html);
+    return r.errores.length ? `${dicho} ${this.h('Algo en ella todavía falla%; revísela antes de usarla.')}` : dicho;
+  }
+  /** Enchufes y luces de Google Home, a través de Jarvis en el teléfono. */
+  async casa({ v, accion }) {
+    if (!this.online.key) return this.h('Para Google Home necesito la clave de Google, la misma del teléfono%.');
+    this.view('thinking', { sub: 'hablando con Google Home' });
+    const r = await casa.pide(this.online.key, v, accion), x = r.slice(r.indexOf('|') + 1); this.log(`casa: ${accion} → ${r.split('|')[0]}`);
+    if (r.startsWith('ok|')) return this.h(`${{ encender: 'Encendido', apagar: 'Apagado' }[accion] || 'Cambiado'}%: ${x}.`);
+    if (r === 'lejos') return this.h('No encuentro su teléfono en el WiFi de casa%. Google Home se maneja a través de Jarvis en el teléfono.');
+    if (r === 'error|firma') return this.h('El teléfono no reconoció la orden%. Pásele las claves de este PC desde Ajustes.');
+    if (r === 'permiso') return this.h('Primero autorice Google Home en Jarvis del teléfono%.');
+    if (r.startsWith('nada|')) return x ? this.h(`No encontré ese aparato%. Tengo: ${x}.`) : this.h('No veo enchufes ni luces en su Google Home%.');
+    return this.h('Google Home no respondió%. Revise en su aplicación que el aparato esté conectado.');
   }
   async compose(act, alive, prev) {
     if (prev?.a === 'abrir') await this.waitNewWindow(alive);

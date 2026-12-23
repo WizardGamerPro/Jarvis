@@ -60,10 +60,11 @@ const DECLARATIONS = [
   fn('ventanas', 'Maneja las ventanas.', { accion: S('Acción', ['mostrar_escritorio', 'minimizar', 'maximizar', 'cambiar_ventana']) }, ['accion']),
   fn('texto_seleccionado', 'Trabaja sobre el texto que el usuario tiene seleccionado.', { accion: S('Acción', ['traducir', 'corregir', 'mejorar', 'formal', 'resumir', 'explicar', 'leer']), idioma: S('Idioma destino si traduce', IDIOMAS) }, ['accion']),
   fn('redactar', 'Escribe un texto nuevo (correo, mensaje, carta…) donde está el cursor. Solo si pide escribirlo, no si pide que se lo cuentes.', { peticion: S('Qué redactar, con todos los detalles, empezando por artículo: "un correo a…"') }, ['peticion']),
-  fn('crear_archivo', 'Crea un archivo nuevo de Word, Excel o texto con contenido que tú redactas, lo guarda en la carpeta Jarvis y lo abre. Úsala si pide crear, hacer o guardar un documento, una tabla o una hoja de cálculo.', {
-    tipo: S('Tipo de archivo', ['word', 'excel', 'texto']), contenido: S('Qué debe contener, con todos los detalles que dio el usuario'), nombre: S('Nombre corto para el archivo, sin extensión'),
+  fn('crear_archivo', 'Crea un archivo nuevo de Word, Excel o texto, o una página o aplicación web completa (un archivo HTML, también juegos y tableros), lo guarda en la carpeta Jarvis y lo abre. Úsala siempre que pida crear, hacer, programar o guardar un documento, una tabla, una hoja de cálculo, una página o una aplicación, aunque pida que le entregues solo el código.', {
+    tipo: S('Tipo de archivo', ['word', 'excel', 'texto', 'web']), contenido: S('Qué debe contener, con todos los detalles que dio el usuario. Si su petición es larga, escribe solo un resumen de una línea: el programa usa sus palabras completas'), nombre: S('Nombre corto para el archivo, sin extensión'),
     carpeta: S('Dónde guardarlo, solo si lo dice', ['documentos', 'escritorio', 'descargas']),
   }, ['tipo', 'contenido']),
+  fn('casa', 'Enciende o apaga enchufes y luces de Google Home del usuario.', { aparato: S("Nombre del aparato como lo dijo el usuario, o 'todos'"), accion: S('Qué hacer', ['encender', 'apagar', 'alternar']) }, ['aparato', 'accion']),
   fn('estado_pc', 'Informa del estado del equipo.', { dato: S('Qué quiere saber', ['general', 'bateria']) }, ['dato']),
   fn('analizar_disco', 'Analiza los discos y muestra qué se puede borrar, qué ocupa más y qué está repetido. No borra nada. Úsala si se queja de falta de espacio.', { disco: S('Letra del disco si la menciona; vacío para todos') }),
   fn('energia', 'Apaga, reinicia, suspende, cierra sesión o bloquea. Siempre se pedirá confirmación, salvo bloquear.', { accion: S('Acción', ['apagar', 'reiniciar', 'suspender', 'cerrar_sesion', 'bloquear']) }, ['accion']),
@@ -120,7 +121,8 @@ const MAP = {
   ventanas: (x) => { const a = { mostrar_escritorio: 'escritorio', minimizar: 'minimizar', maximizar: 'maximizar', cambiar_ventana: 'cambiar_ventana' }[x.accion]; return a && { a }; },
   texto_seleccionado: (x) => { const v = oneOf(x.accion, ['traducir', 'corregir', 'mejorar', 'formal', 'resumir', 'explicar', 'leer']); return v && { a: 'transformar', v, idioma: oneOf(x.idioma, IDIOMAS) || 'ingles' }; },
   redactar: (x) => str(x.peticion) && { a: 'redactar', v: str(x.peticion, 1000) },
-  crear_archivo: (x) => str(x.contenido) && { a: 'crear', tipo: oneOf(x.tipo, ['word', 'excel', 'texto']) || 'word', v: str(x.contenido, 1500), nombre: str(x.nombre, 80), carpeta: oneOf(x.carpeta, ['documentos', 'escritorio', 'descargas']) },
+  crear_archivo: (x) => str(x.contenido) && { a: 'crear', tipo: oneOf(x.tipo, ['word', 'excel', 'texto', 'web']) || 'word', v: str(x.contenido, 1500), nombre: str(x.nombre, 80), carpeta: oneOf(x.carpeta, ['documentos', 'escritorio', 'descargas']) },
+  casa: (x) => str(x.aparato) && ['encender', 'apagar', 'alternar'].includes(x.accion) && { a: 'casa', v: str(x.aparato, 80), accion: x.accion },
   estado_pc: (x) => ({ a: x.dato === 'bateria' ? 'bateria' : 'sistema' }),
   analizar_disco: (x) => ({ a: 'disco', v: /^[c-z]\b/i.test(str(x.disco)) ? str(x.disco)[0] : '' }),
   energia: (x) => { const v = { apagar: 'apaga', reiniciar: 'reinicia', suspender: 'suspende', cerrar_sesion: 'cerrar_sesion' }[x.accion]; return v ? { a: 'energia', v } : x.accion === 'bloquear' ? { a: 'bloquear' } : null; },
@@ -131,4 +133,6 @@ function toActs(calls, now = Date.now()) {
   const propia = (c) => /^propia_[a-z0-9]{1,12}$/.test(c.name) && { a: 'propia', id: c.name.slice(7), v: str(c.args?.texto, 500) }; // las que añadió el usuario
   return calls.slice(0, 5).flatMap((c) => propia(c) || (Object.hasOwn(MAP, c.name) ? MAP[c.name](c.args || {}, now) : null) || []).map((a) => ({ ...a, ia: true }));
 }
-module.exports = { DECLARATIONS, toActs };
+/** Va al final de un pedido largo: sin esto el modelo intenta copiarlo entero en la herramienta, o escribir ahí mismo el resultado. */
+const LARGO = '\n\n(Nota del programa: si esto pide crear un documento, una tabla, una página o una aplicación, no lo escribas aquí: llama a crear_archivo con el tipo que corresponda y un resumen de una línea en «contenido». El programa ya tiene la petición completa.)';
+module.exports = { DECLARATIONS, toActs, LARGO };

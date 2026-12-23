@@ -81,6 +81,7 @@
 
   <section id="voz">
     <h1>Voz</h1>
+    <div class="panel list"><div class="item"><span>Entrenar mi voz<small id="leccion" role="status">Si no le hace caso al llamarlo, repita los nombres: la mitad como en español y la mitad como en inglés. Tarda un minuto y el audio no se guarda.</small></span><button type="button" id="leccionOlvida" hidden>Olvidar</button><button type="button" id="leccionBoton" class="primary">Entrenar</button></div></div>
     <div class="panel list"><label class="item"><span>Contestar en el idioma en que le hable<small>Español o inglés, según cada frase. Si es muy corta, sigue en el último. "Habla en inglés" o "habla en español" lo dejan fijo.</small></span><input type="checkbox" data-k="seguirIdioma"></label></div>
     <h2>En español</h2>
     <div class="panel list" id="voces"></div>
@@ -114,7 +115,6 @@
       <div class="item"><span>Atajo del dictado<small id="atajoDictadoTxt"></small></span><button type="button" data-atajo="atajoDictado">Cambiar</button></div>
       <div class="item"><span>Atajos de fábrica<small id="atajoAviso">Ctrl izq + Alt izq y Ctrl izq + Mayús izq.</small></span><button type="button" id="atajosFabrica">Restablecer</button></div>
       <label class="item"><span>Llamarlo por voz<small>Diga «Jarvis», «Hey Jarvis» u «Ok Jarvis» para la armadura azul, y «Hey Ultron» u «Ok Ultron» para la de Ultron. El micrófono queda abierto, pero la palabra se reconoce en este equipo y no se envía audio hasta oírla.</small></span><input type="checkbox" data-k="palabra"></label>
-      <div class="item"><span>Enseñarle mi voz<small id="leccion" role="status">Si no le hace caso al llamarlo, repita los nombres: la mitad como en español y la mitad como en inglés. Tarda un minuto y el audio no se guarda.</small></span><button type="button" id="leccionOlvida" hidden>Olvidar</button><button type="button" id="leccionBoton">Empezar</button></div>
       <label class="item"><span>Conversación continua<small>Vuelve a escuchar después de cada respuesta.</small></span><input type="checkbox" data-k="continua"></label>
       <label class="item"><span>Pausa para responder<small data-out="silencioAgente"></small></span><input type="range" data-k="silencioAgente" min="0.5" max="2" step="0.1"></label>
     </div>
@@ -129,6 +129,12 @@
       <label class="item propio" hidden><span>Modelo<small>El nombre exacto que da el proveedor, p. ej. gpt-4o-mini o llama-3.3-70b-versatile.</small></span><input type="text" data-k="cerebroModelo" maxlength="100" spellcheck="false"></label>
       <form class="item propio" id="propioForm" hidden><span>Clave del proveedor<small id="propioEstado" role="status"></small></span><input type="password" id="propioClave" aria-label="Clave del proveedor" autocomplete="off" spellcheck="false" placeholder="Pegue aquí su clave"><button>Guardar y probar</button></form>
       <div class="item propio" hidden><span>Quitar la clave<small>Se guarda cifrada en este equipo. Los PDF y documentos adjuntos los sigue leyendo Gemini si tiene su clave.</small></span><button id="propioQuitar">Quitar</button></div>
+    </div>
+    <h2>Agentes de apoyo</h2>
+    <div class="panel list">
+      <div class="item"><span>Trabajan en equipo con Gemini<small>Responden cuando Gemini falla o agota su cupo, y OpenRouter escribe las páginas web. Son gratis y pueden usar lo que reciben para mejorar sus modelos: Jarvis no les manda su pantalla, sus archivos ni lo que recuerda de usted.</small></span></div>
+      <form class="item apoyo" data-id="openrouter"><span>OpenRouter<small role="status"></small></span><input type="password" aria-label="Clave de OpenRouter" autocomplete="off" spellcheck="false" placeholder="Pegue aquí su clave"><button>Guardar y probar</button><button type="button" class="crear">Crear clave</button><button type="button" class="quitar" hidden>Quitar</button></form>
+      <form class="item apoyo" data-id="groq"><span>Groq<small role="status"></small></span><input type="password" aria-label="Clave de Groq" autocomplete="off" spellcheck="false" placeholder="Pegue aquí su clave"><button>Guardar y probar</button><button type="button" class="crear">Crear clave</button><button type="button" class="quitar" hidden>Quitar</button></form>
     </div>
     <h2>Respuestas con datos de internet</h2>
     <div class="panel list">

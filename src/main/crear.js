@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const EXT = { word: 'docx', excel: 'xlsx', texto: 'txt' };
+const EXT = { word: 'docx', excel: 'xlsx', texto: 'txt', web: 'html' };
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -76,14 +76,14 @@ function xlsx(texto) {
 
 /** Nombre seguro para Windows: sin rutas, sin caracteres prohibidos ni nombres reservados. */
 function nombre(s) {
-  const n = String(s || '').replace(/\.(docx?|xlsx?|txt)$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 80);
+  const n = String(s || '').replace(/\.(docx?|xlsx?|txt|html?)$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 80);
   return !n || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n) ? 'Documento de Jarvis' : n;
 }
 /** Escribe en dir/Jarvis sin pisar nada: "Informe (2).docx" si ya existe. Devuelve la ruta. */
 function guarda(dir, tipo, nom, texto) {
   const carpeta = path.join(dir, 'Jarvis'), ext = EXT[tipo] || 'txt', base = nombre(nom);
   fs.mkdirSync(carpeta, { recursive: true });
-  const datos = ext === 'docx' ? docx(texto) : ext === 'xlsx' ? xlsx(texto) : Buffer.from('﻿' + limpia(texto).replace(/\r?\n/g, '\r\n'), 'utf8');
+  const datos = ext === 'docx' ? docx(texto) : ext === 'xlsx' ? xlsx(texto) : ext === 'html' ? Buffer.from(texto, 'utf8') : Buffer.from('﻿' + limpia(texto).replace(/\r?\n/g, '\r\n'), 'utf8');
   for (let i = 1; ; i++) {
     const file = path.join(carpeta, `${base}${i > 1 ? ` (${i})` : ''}.${ext}`);
     try { fs.writeFileSync(file, datos, { flag: 'wx' }); return file; } catch (e) { if (e.code !== 'EEXIST' || i > 99) throw e; }
