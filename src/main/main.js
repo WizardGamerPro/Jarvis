@@ -442,11 +442,11 @@ function wireIpc() {
     await online.pruebaAlt(alt); if (k) secretos.set('cerebro', k); online.setAlt(altDe(c));
   }));
   handle('cerebroQuitar', () => { secretos.set('cerebro', ''); online.setAlt(altDe(cfg.get())); toSettings('status', status()); });
-  handle('apoyoGuardar', (d) => safe(async () => {
+  handle('apoyoGuardar', async (d) => { let nota = ''; const r = await safe(async () => {
     const a = APOYOS[d?.id], k = String(d?.clave || '').trim(); if (!a) return;
     if (!k) throw falta('Pegue primero la clave.');
-    const [p] = await apoyos.lista((id) => (id === d.id ? k : '')); await online.pruebaAlt({ url: a.url, modelo: p.modelos[0], clave: k }); secretos.set('apoyo_' + d.id, k); await ponApoyos();
-  }));
+    const [p] = await apoyos.lista((id) => (id === d.id ? k : '')); nota = await apoyos.comprueba(p); if (nota) log(`${a.nombre}: ${nota}`); secretos.set('apoyo_' + d.id, k); await ponApoyos();
+  }); return { ...r, nota }; });
   handle('apoyoQuitar', async (id) => { if (APOYOS[id]) { secretos.set('apoyo_' + id, ''); await ponApoyos(); toSettings('status', status()); } }); on('apoyoCrear', (id) => APOYOS[id] && shell.openExternal(APOYOS[id].crear));
   handle('elegirCarpeta', async (d, e) => { const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Carpeta donde Jarvis puede buscar', properties: ['openDirectory'] }); return r.canceled ? '' : r.filePaths[0] || ''; });
   handle('funcionClave', (d) => { if (cfg.get().funciones.some((f) => f.id === d?.id)) secretos.set('f_' + d.id, String(d.clave || '')); toSettings('status', status()); });

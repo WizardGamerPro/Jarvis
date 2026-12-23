@@ -180,7 +180,7 @@ class Online {
     if (ctl.signal.aborted && !late) return { text: full, aborted: true };
     const err = e instanceof OnlineError ? e : new OnlineError('red', late ? `${this.quien} tardó demasiado.` : `Sin conexión con ${this.alt ? 'su proveedor' : 'Google'}.`); err.parcial = full;
     if (apoyo) {
-      if (err.kind === 'clave' || err.kind === 'modelo') apoyo.error = err.message; else if (err.kind !== 'vacio') apoyo.hasta = Date.now() + (err.kind === 'limite' ? 5 : 1) * 60000;
+      if (err.kind === 'clave' || err.kind === 'modelo') apoyo.error = err.message; else if (err.kind !== 'vacio') apoyo.hasta = Date.now() + 60000; // sus límites suelen ser por minuto
       this.log(`en línea: ${apoyo.nombre}: ${err.message}`); throw err;
     }
     if (err.kind === 'clave' || err.kind === 'modelo') this.error = err.message;

@@ -172,7 +172,7 @@ $('#propioForm').onsubmit = async (e) => {
 $('#propioQuitar').onclick = () => api.invoke('cerebroQuitar');
 for (const f of document.querySelectorAll('.apoyo')) {
   const id = f.dataset.id, i = f.querySelector('input'), b = f.querySelector('button'), s = f.querySelector('small');
-  f.onsubmit = async (e) => { e.preventDefault(); b.disabled = true; s.textContent = 'Probando…'; const r = await api.invoke('apoyoGuardar', { id, clave: i.value }).catch(() => ({ ok: false, msg: 'No se pudo completar.' })); b.disabled = false; s.textContent = r.ok ? 'Conectado.' : r.msg; f.dataset.aviso = r.ok ? '' : r.msg; if (r.ok) i.value = ''; };
+  f.onsubmit = async (e) => { e.preventDefault(); b.disabled = true; s.textContent = 'Probando…'; const r = await api.invoke('apoyoGuardar', { id, clave: i.value }).catch(() => ({ ok: false, msg: 'No se pudo completar.' })); b.disabled = false; f.dataset.aviso = r.ok ? r.nota || '' : r.msg; s.textContent = f.dataset.aviso || 'Conectado.'; if (r.ok) i.value = ''; };
   f.querySelector('.crear').onclick = () => api.send('apoyoCrear', id); f.querySelector('.quitar').onclick = () => api.invoke('apoyoQuitar', id);
 }
 $('#funcionNueva').onclick = () => set({ funciones: [...cfg.funciones, { id: Date.now().toString(36).slice(-8), nombre: 'Mi función', descripcion: '', url: '', metodo: 'GET', cabecera: 'bearer', confirmar: false }] });
