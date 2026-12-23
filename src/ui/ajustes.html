@@ -114,7 +114,8 @@
       <div class="item"><span>Atajo del modo agente<small id="atajoAgenteTxt"></small></span><button type="button" data-atajo="atajoAgente">Cambiar</button></div>
       <div class="item"><span>Atajo del dictado<small id="atajoDictadoTxt"></small></span><button type="button" data-atajo="atajoDictado">Cambiar</button></div>
       <div class="item"><span>Atajos de fábrica<small id="atajoAviso">Ctrl izq + Alt izq y Ctrl izq + Mayús izq.</small></span><button type="button" id="atajosFabrica">Restablecer</button></div>
-      <label class="item"><span>Llamarlo por voz<small>Diga «Jarvis», «Hey Jarvis» u «Ok Jarvis»; con la armadura Ultron, también «Hey Ultron» u «Ok Ultron». El micrófono queda abierto, pero la palabra se reconoce en este equipo y no se envía audio hasta oírla.</small></span><input type="checkbox" data-k="palabra"></label>
+      <label class="item"><span>Llamarlo por voz<small>Diga «Jarvis», «Hey Jarvis» u «Ok Jarvis» para la armadura azul, y «Hey Ultron» u «Ok Ultron» para la de Ultron. El micrófono queda abierto, pero la palabra se reconoce en este equipo y no se envía audio hasta oírla.</small></span><input type="checkbox" data-k="palabra"></label>
+      <div class="item"><span>Enseñarle mi voz<small id="leccion" role="status">Si no le hace caso al llamarlo, repita los nombres como los dice normalmente. Tarda un minuto y el audio no se guarda.</small></span><button type="button" id="leccionOlvida" hidden>Olvidar</button><button type="button" id="leccionBoton">Empezar</button></div>
       <label class="item"><span>Conversación continua<small>Vuelve a escuchar después de cada respuesta.</small></span><input type="checkbox" data-k="continua"></label>
       <label class="item"><span>Pausa para responder<small data-out="silencioAgente"></small></span><input type="range" data-k="silencioAgente" min="0.5" max="2" step="0.1"></label>
     </div>

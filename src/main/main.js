@@ -99,13 +99,26 @@ function createNotch() {
 }
 
 // ---------- Pantalla ----------
-async function grab() {
-  const cursor = screen.getCursorScreenPoint(), d = screen.getDisplayNearestPoint(cursor), k = d.scaleFactor;
-  const list = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * k), height: Math.round(d.size.height * k) } });
-  const s = list.find((x) => x.display_id === String(d.id)) || list[screen.getAllDisplays().findIndex((x) => x.id === d.id)] || list[0];
-  if (!s || s.thumbnail.isEmpty()) throw new Error('no se pudo capturar la pantalla');
-  return { img: s.thumbnail, d, cursor };
+// getSources bloquea este proceso, y con él el mouse de Windows, hasta varios segundos: se llama lo menos posible.
+let pantallas = null; // identificador de captura de cada pantalla; se olvida al conectar o quitar una
+const deLista = (list, d) => list.find((x) => x.display_id === String(d.id)) || list[screen.getAllDisplays().findIndex((x) => x.id === d.id)] || list[0];
+async function idPantalla(d) {
+  if (screen.getAllDisplays().length === 1) return 'screen:0:0';
+  pantallas ||= desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).catch(() => { pantallas = null; return []; });
+  return deLista(await pantallas, d)?.id;
 }
+async function foto(d) {
+  const w = Math.round(d.size.width * d.scaleFactor), h = Math.round(d.size.height * d.scaleFactor);
+  try {
+    const b = await Promise.race([notch.webContents.executeJavaScript(`__notch.foto(${JSON.stringify({ id: await idPantalla(d), w, h })})`), new Promise((_, no) => setTimeout(() => no(new Error('tardó demasiado')), 6000))]);
+    const img = nativeImage.createFromBuffer(Buffer.from(b)), s = img.getSize(); if (s.width === w && s.height === h) return img;
+    throw new Error(`midió ${s.width}×${s.height}`);
+  } catch (e) { log('captura directa: ' + e.message); }
+  const s = deLista(await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: h } }), d);
+  if (!s || s.thumbnail.isEmpty()) throw new Error('no se pudo capturar la pantalla');
+  return s.thumbnail;
+}
+async function grab() { const cursor = screen.getCursorScreenPoint(), d = screen.getDisplayNearestPoint(cursor); return { img: await foto(d), d, cursor }; }
 /** Como mucho 1600 px de lado: suficiente para leer la interfaz y ligero de enviar. */
 function jpeg(img) {
   const { width: w, height: h } = img.getSize(), k = Math.min(1, 1600 / Math.max(w, h));
@@ -119,8 +132,7 @@ async function capture() {
 /** Imagen de la ventana que maneja el piloto (rect en píxeles físicos) y una miniatura para saber si algo cambió. */
 async function ventana([x, y, width, height]) {
   const dip = screen.screenToDipRect(null, { x, y, width, height }), d = screen.getDisplayMatching(dip), k = d.scaleFactor;
-  const list = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * k), height: Math.round(d.size.height * k) } });
-  const img = (list.find((s) => s.display_id === String(d.id)) || list[screen.getAllDisplays().findIndex((s) => s.id === d.id)] || list[0]).thumbnail, { width: W, height: H } = img.getSize();
+  const img = await foto(d), { width: W, height: H } = img.getSize();
   const o = { x: Math.round((dip.x - d.bounds.x) * k), y: Math.round((dip.y - d.bounds.y) * k) }, r = { x: Math.max(0, o.x), y: Math.max(0, o.y), width: Math.min(W, o.x + width) - Math.max(0, o.x), height: Math.min(H, o.y + height) - Math.max(0, o.y) };
   if (Math.abs(r.width - width) > 24 || Math.abs(r.height - height) > 24) return null; // cortada entre pantallas: las coordenadas no servirían
   const c = img.crop(r); return { image: jpeg(c), huella: c.resize({ width: 48, height: 48 }).toBitmap() };
@@ -255,6 +267,7 @@ function openSettings(section) {
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 44 }, autoHideMenuBar: true,
     webPreferences: { preload: path.join(ROOT, 'src', 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false },
   });
+  ajustes.on('closed', () => { if (leccion) { leccion = false; palabra.send({ t: 'leccion', on: false }); } });
   ajustes.once('ready-to-show', () => ajustes.show()); ajustes.webContents.once('did-finish-load', go);
   if (TEST) ajustes.webContents.on('console-message', (e) => log('[ajustes] ' + e.message));
   ajustes.loadURL('app://ajustes/ajustes.html');
@@ -332,6 +345,20 @@ async function vigilaVersion() {
 function quit() { quitting = true; hotkeys.stop(); for (const w of [stt, tts, llm, palabra]) w.stop(); app.quit(); }
 
 // ---------- Comunicación con las ventanas ----------
+// ---------- El nombre dicho en voz alta ----------
+const VOZ = path.join(cfg.DATA, 'voz-propia.json'); let leccion = false; // cómo dice el usuario «Jarvis» y «Hey Ultron» (solo rasgos, sin audio)
+function oyePalabra(samples) {
+  if (jarvis.session) return stt.send({ t: 'audio', samples });
+  if (!leccion && ((!cfg.get().palabra && !TEST) || jarvis.phase !== 'idle')) return;
+  palabra.ensure(); palabra.send({ t: 'audio', samples });
+}
+function trasPalabra(m) {
+  if (m.t === 'ready') { const modelo = cfg.readJson(VOZ, null); if (modelo) palabra.send({ t: 'propia', modelo }); }
+  if (m.t === 'leccion') toSettings('leccion', m);
+  if (m.t === 'aprendido') { leccion = false; if (m.modelo) cfg.writeJson(VOZ, m.modelo); log(`palabra: lección ${m.modelo ? 'aprendida, ' + Math.round(m.aciertos * 100) + ' %' : 'fallida con ' + m.falla}`); toSettings('leccion', { ok: !!m.modelo, aciertos: m.aciertos, falla: m.falla }); }
+  if (m.t !== 'oido' || leccion || jarvis.phase !== 'idle' || (!cfg.get().palabra && !TEST)) return;
+  log('palabra: oí ' + m.k); jarvis.llaman(m.k); jarvis.tap('agente'); if (m.resto?.length) stt.send({ t: 'audio', samples: m.resto }); // «Jarvis, abre…» sin pausa
+}
 const fromUs = (e) => e.senderFrame?.url.startsWith('app://');
 const on = (ch, fn) => ipcMain.on('app:' + ch, (e, d) => { if (fromUs(e)) fn(d, e); });
 const handle = (ch, fn) => ipcMain.handle('app:' + ch, (e, d) => { if (!fromUs(e)) throw new Error('origen no permitido'); return fn(d, e); });
@@ -354,10 +381,12 @@ function wireIpc() {
   on('claseError', () => { if (jarvis.clase) jarvis.fail('No pude abrir el micrófono para la clase. Lo sigo intentando.'); });
   // Micrófono en espera de «Jarvis»: al oírla, lo que sigue ya va a la transcripción.
   on('atajoPausa', (v) => { hotkeys.pausa = !!v; hotkeys.state = 'dead'; }); // mientras se graba un atajo nuevo no salta el viejo
-  on('palabra', (samples) => {
-    if (jarvis.session) return stt.send({ t: 'audio', samples });
-    if (!cfg.get().palabra || jarvis.phase !== 'idle' || TEST) return;
-    palabra.ensure(); palabra.send({ t: 'audio', samples });
+  on('palabra', oyePalabra);
+  handle('leccion', (v) => {
+    if (v === 'olvida') { fs.rmSync(VOZ, { force: true }); palabra.send({ t: 'propia', modelo: null }); }
+    if (v === 'empieza') { if (!cfg.get().palabra && !TEST) applyConfig({ palabra: true }); palabra.ensure(); }
+    if (v === 'empieza' || v === 'cancela') { leccion = v === 'empieza'; palabra.send({ t: 'leccion', on: leccion }); }
+    return fs.existsSync(VOZ);
   });
   on('micError', (msg) => { if (jarvis.session) jarvis.fail(msg); });
   on('played', (m) => jarvis.playedOne(m.id));
@@ -389,14 +418,12 @@ function wireIpc() {
   handle('init', () => ({ config: vista(cfg.get()), ready: allReady(), clase: !!jarvis.clase, timer: jarvis.timers.slice().sort((a, b) => a.at - b.at)[0] || null }));
   handle('screenSource', async () => {
     const b = notch.getBounds(), d = screen.getDisplayMatching(b);
-    const list = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
-    const i = screen.getAllDisplays().findIndex((x) => x.id === d.id);
-    const s = list.find((x) => x.display_id === String(d.id)) || list[i] || list[0];
-    return s && { id: s.id, width: d.size.width, height: d.size.height, x: b.x - d.bounds.x, y: b.y - d.bounds.y, w: b.width, h: b.height };
+    const id = await idPantalla(d);
+    return id && { id, width: d.size.width, height: d.size.height, x: b.x - d.bounds.x, y: b.y - d.bounds.y, w: b.width, h: b.height };
   });
   handle('state', () => ({ config: vista(cfg.get()), defaults: cfg.DEFAULTS, status: status(), apps: tools.appCount(), voices: voices() }));
   handle('set', (patch) => applyConfig(patch));
-  handle('reset', () => { const { rutinas, vocesFish, vozOnline, vozOnlineIngles } = cfg.get(); return applyConfig({ ...cfg.DEFAULTS, rutinas, vocesFish, vozOnline, vozOnlineIngles, bienvenida: false }); }); // lo que añadió el usuario no es un «valor inicial»
+  handle('reset', () => { const { rutinas, vocesFish, vozOnline, vozOnlineIngles, vozUltron, vozUltronIngles } = cfg.get(); return applyConfig({ ...cfg.DEFAULTS, rutinas, vocesFish, vozOnline, vozOnlineIngles, vozUltron, vozUltronIngles, bienvenida: false }); }); // lo que añadió el usuario no es un «valor inicial»
   handle('setKey', async (key) => {
     try { await online.setKey(key); applyConfig({ conversacion: 'auto' }); toSettings('status', status()); return { ok: true }; } catch (e) { return { ok: false, msg: e.kind ? e.message : 'No se pudo guardar la clave en este equipo.' }; }
   });
@@ -420,8 +447,8 @@ function wireIpc() {
   // Voces de Fish Audio
   const addVoices = (l) => applyConfig({ vocesFish: [...cfg.get().vocesFish, ...l] }), safe = async (f) => { try { await f(); toSettings('status', status()); return { ok: true }; } catch (e) { return { ok: false, msg: e.kind ? e.message : 'No se pudo completar en este equipo.' }; } };
   handle('fishKey', (key) => safe(async () => { addVoices(await fish.setKey(key)); }));
-  handle('fishClear', () => { fish.clearKey(); applyConfig({ vozOnline: '', vozOnlineIngles: '' }); toSettings('status', status()); });
-  handle('fishAdd', (t) => safe(async () => { const v = await fish.find(t); addVoices([v]); applyConfig({ [cfg.get().habla === 'en' ? 'vozOnlineIngles' : 'vozOnline']: v.id }); }));
+  handle('fishClear', () => { fish.clearKey(); applyConfig({ vozOnline: '', vozOnlineIngles: '', vozUltron: '', vozUltronIngles: '' }); toSettings('status', status()); });
+  handle('fishAdd', (t) => safe(async () => { const v = await fish.find(t); addVoices([v]); applyConfig({ [(cfg.get().paleta === 'ultron' ? 'vozUltron' : 'vozOnline') + (cfg.get().habla === 'en' ? 'Ingles' : '')]: v.id }); }));
   handle('searchKey', (key) => safe(() => search.setKey(key))); handle('searchClear', () => { search.clearKey(); toSettings('status', status()); });
   handle('phoneSend', (code) => safe(() => celular.send(code, celular.pack(cfg.get(), { google: online.key, fish: fish.key, busqueda: search.key, cerebro: secretos.get('cerebro'), ...Object.fromEntries(cfg.get().funciones.map((f) => ['f_' + f.id, secretos.get('f_' + f.id)])) }, memory.items.map((x) => x.t), path.join(cfg.DATA, 'musica')))));
   on('openSearchKeys', () => shell.openExternal('https://app.tavily.com/home'));
@@ -496,7 +523,7 @@ app.whenReady().then(() => {
     w.on('status', () => { toSettings('status', status()); ui('ready', allReady()); log(`${w.name}: ${w.ready ? 'listo' : w.error || (w.proc ? 'cargando' : 'en reposo')}`); });
   }
   palabra.on('log', log);
-  palabra.on('message', (m) => { if (m.t === 'oido' && jarvis.phase === 'idle' && cfg.get().palabra && (m.k !== 'ULTRON' || cfg.get().paleta === 'ultron')) { log('palabra: oí ' + m.k); jarvis.tap('agente'); } });
+  palabra.on('message', trasPalabra);
   tts.on('started', () => {}); tts.on('message', (m) => { if (m.t === 'up') warmVoice(); });
   llm.on('started', () => llm.send({ t: 'honor', v: cfg.get().tratamiento.trim() }));
   createNotch();
@@ -506,7 +533,7 @@ app.whenReady().then(() => {
 
   const icon = nativeImage.createFromPath(path.join(ROOT, 'assets', 'bandeja.png'));
   tray = new Tray(icon); tray.setToolTip('Jarvis'); tray.on('click', () => openCentral()); refreshTray();
-  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => setTimeout(() => placeNotch(true), 400));
+  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => { pantallas = null; setTimeout(() => placeNotch(true), 400); });
   // Otras ventanas "siempre visibles" pueden taparlo; se reafirma de vez en cuando.
   setInterval(() => { if (notch && !notch.isDestroyed()) notch.setAlwaysOnTop(true, 'screen-saver'); }, 5000);
 
@@ -523,5 +550,5 @@ app.whenReady().then(() => {
   log('Jarvis iniciado'); jarvis.recuperaClase();
   notch.webContents.once('did-finish-load', () => setTimeout(() => { if (!actualiza.confirma()) return; log('actualizado a ' + actualiza.version); if (!TEST) tray.displayBalloon({ title: 'Jarvis está al día', content: `Ya tiene la versión ${actualiza.version}.` }); }, 1500));
   if (!TEST) { setTimeout(vigilaVersion, 45000); setInterval(vigilaVersion, 12 * 3600000); }
-  if (TEST) require(path.resolve(TEST))({ secretos, search, app, jarvis, disk, fish, memory, accounts, online, startCircle, openWriter, get escribir() { return escribir; }, capture, get hoja() { return hoja; }, get informe() { return informe; }, get circulo() { return circulo; }, stt, tts, llm, cfg, applyConfig, openSettings, log, hotkeys, demo, quit, get notch() { return notch; }, get ajustes() { return ajustes; }, openCentral, ventana, get central() { return central; } });
+  if (TEST) require(path.resolve(TEST))({ oyePalabra, secretos, search, app, jarvis, disk, fish, memory, accounts, online, startCircle, openWriter, get escribir() { return escribir; }, capture, get hoja() { return hoja; }, get informe() { return informe; }, get circulo() { return circulo; }, stt, tts, llm, cfg, applyConfig, openSettings, log, hotkeys, demo, quit, get notch() { return notch; }, get ajustes() { return ajustes; }, openCentral, ventana, get central() { return central; } });
 });

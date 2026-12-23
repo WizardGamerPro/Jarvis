@@ -85,6 +85,17 @@ function routines(list) {
 }
 $('#rutinaNueva').onclick = () => set({ rutinas: [...cfg.rutinas, { id: 'r' + Date.now(), nombre: cfg.rutinas.some((r) => r.nombre === 'Buenas noches') ? 'Mi rutina' : 'Buenas noches', programada: false, hora: '22:00', dias: [0, 1, 2, 3, 4, 5, 6], lugar: '', partes: ['clima'], ordenes: [] }] });
 
+// Lección: el usuario repite los nombres y lee un poco; Jarvis aprende cómo los dice.
+let enLeccion = false; const NOMBRES = { JARVIS: 'Jarvis', ULTRON: 'Hey Ultron' };
+const leccion = async (v) => { const hay = await api.invoke('leccion', v); $('#leccionOlvida').hidden = !hay; if (!enLeccion) $('#leccionBoton').textContent = hay ? 'Repetir' : 'Empezar'; };
+$('#leccionBoton').onclick = () => { enLeccion = !enLeccion; $('#leccionBoton').textContent = 'Cancelar'; $('#leccion').textContent = enLeccion ? 'Preparando el detector…' : 'Lección cancelada.'; leccion(enLeccion ? 'empieza' : 'cancela'); };
+$('#leccionOlvida').onclick = () => { enLeccion = false; $('#leccion').textContent = 'Olvidado. Solo queda el detector de fábrica.'; leccion('cancela').then(() => leccion('olvida')); };
+api.on('leccion', (m) => {
+  if (m.paso) { $('#leccion').textContent = m.paso === 'lectura' ? `Ahora lea en voz normal: «Esta mañana salí temprano, compré pan y café, y volví a casa caminando. Mi vecino me contó que el tren viene con retraso, que otro día vamos juntos al centro y que ya va a llover». Repita si hace falta. ${m.n} de ${m.de} segundos` : `Diga «${NOMBRES[m.paso]}», espere un segundo y repita. ${m.n} de ${m.de}`; return; }
+  enLeccion = false; $('#leccion').textContent = m.ok ? `Aprendido: reconozco ${Math.round(m.aciertos * 100)} de cada 100 repeticiones suyas. Ciérreme y llámeme.` : `No distinguí bien «${NOMBRES[m.falla]}». Pruebe otra vez, más cerca del micrófono y sin ruido.`; leccion('estado');
+});
+leccion('estado');
+
 // Atajos: pulse una o dos teclas a la vez; al soltar se guardan. El proceso principal rechaza las que no sirven.
 const AVISO = 'Ctrl izq + Alt izq y Ctrl izq + Mayús izq.';
 $$('[data-atajo]').forEach((b) => { b.onclick = () => {
@@ -119,11 +130,11 @@ function paint(c) {
   $('#vocesFish').hidden = !c.vocesFish.length;
   $('#vocesFish').replaceChildren(...c.vocesFish.map((v) => {
     const r = el('div', 'item'), l = el('span', '', v.name), use = el('div', 'fichas'), q = el('button', '', 'Quitar'); l.append(el('small', '', 'Fish Audio · en línea')); q.setAttribute('aria-label', 'Quitar la voz ' + v.name);
-    for (const [k, habla, name] of [['vozOnline', 'es', 'Español'], ['vozOnlineIngles', 'en', 'Inglés']]) {
+    for (const [k, habla, name] of [['vozOnline', 'es', 'Español'], ['vozOnlineIngles', 'en', 'Inglés'], ['vozUltron', 'es', 'Ultron'], ['vozUltronIngles', 'en', 'Ultron en inglés']]) {
       const b = el('button', '', name), on = c[k] === v.id; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Usar ${v.name} en ${name.toLowerCase()}`);
-      b.onclick = async () => { await set(on ? { [k]: '' } : { [k]: v.id, habla }); if (!on) api.send('testVoice'); }; use.append(b);
+      b.onclick = async () => { await set(on ? { [k]: '' } : { [k]: v.id, habla, ...(/Ultron/.test(k) ? { paleta: 'ultron' } : cfg.paleta === 'ultron' && cfg[k.replace('Online', 'Ultron')] ? { paleta: 'mark' } : {}) }); if (!on) api.send('testVoice'); }; use.append(b);
     }
-    q.onclick = () => set({ vocesFish: cfg.vocesFish.filter((x) => x.id !== v.id), ...(cfg.vozOnline === v.id ? { vozOnline: '' } : {}), ...(cfg.vozOnlineIngles === v.id ? { vozOnlineIngles: '' } : {}) });
+    q.onclick = () => set({ vocesFish: cfg.vocesFish.filter((x) => x.id !== v.id), ...Object.fromEntries(['vozOnline', 'vozOnlineIngles', 'vozUltron', 'vozUltronIngles'].filter((k) => cfg[k] === v.id).map((k) => [k, ''])) });
     r.append(l, use, q); return r;
   }));
   $$('.voice').forEach((b) => b.classList.toggle('sel', b.dataset.v === (b.closest('#vocesEn') ? !c.vozOnlineIngles && c.vozIngles : !c.vozOnline && c.voz)));
@@ -208,7 +219,7 @@ function conversation() {
   for (const f of cfg.funciones) { const m = $('#fclave_' + f.id); if (m) m.textContent = last.propias.funciones.includes(f.id) ? 'Guardada, cifrada.' : 'Sin clave.'; }
   const { hasKey, error } = last.online, on = cfg.conversacion === 'auto';
   $('#lead').textContent = on && hasKey ? 'Su voz se procesa en este equipo. El texto de la conversación va a Google cuando hay internet.' : 'Todo se procesa en este equipo. Su voz y sus textos no salen de aquí.';
-  const fk = last.fish, fishUse = cfg.vozOnline || cfg.vozOnlineIngles, fishOn = fk.hasKey && fishUse;
+  const fk = last.fish, fishUse = cfg.vozOnline || cfg.vozOnlineIngles || cfg.vozUltron || cfg.vozUltronIngles, fishOn = fk.hasKey && fishUse;
   if (fishOn) $('#lead').textContent = 'Su voz se procesa en este equipo. ' + (on && hasKey ? 'El texto de la conversación va a Google, y el de las respuestas, a Fish Audio.' : 'El texto de las respuestas va a Fish Audio.');
   $('#fishEstado').textContent = fk.error || (fk.hasKey ? (fishUse ? 'Guardada y en uso.' : 'Guardada. Elija o añada una voz en línea.') : fishUse ? 'Falta la clave: por ahora habla la voz local.' : 'Necesaria para usar voces en línea.');
   $('#fishClave').placeholder = fk.hasKey ? 'Pegue otra para cambiarla' : 'Pegue aquí su clave'; $('#fishAdd').hidden = $('#fishQuitar').hidden = !fk.hasKey;

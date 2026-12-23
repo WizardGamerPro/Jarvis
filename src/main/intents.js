@@ -107,6 +107,12 @@ function calc(n) {
 const FILLER = /^(?:(?:oye|hey|ey|hola|ok|okay|vale|bueno|por favor|jarvis|yarvis|jarbis|yarbis|harvis|charvis|quiero que|necesito que|(?:me )?(?:puedes|podrias|puede|podria)|ahora|entonces)[\s,.:;!]+)+/;
 const TAIL = /(?:[\s,.!?¡¿]+(?:por favor|jarvis|gracias))*[\s,.!?¡¿]*$/;
 
+const LLAMA = '(?:[,.:;!]+\\s*|\\s+(?!(?:es|era|fue|tiene|y|de|contra|aparece|muere)\\b))(?=\\S)', ULTRON = new RegExp('^ultr[oa][nm]' + LLAMA);
+/** Con qué nombre empieza la frase: JARVIS, ULTRON o vacío. */
+function nombre(text) {
+  const n = norm(text.normalize('NFC')).replace(/^[¿¡\s]+/, '').replace(/[\s.!?]+$/, '').replace(/^(?:(?:oye|hey|ey|ok|okay|hola)[\s,.]+)+/, '');
+  return ULTRON.test(n) || /^ultr[oa][nm]$/.test(n) ? 'ULTRON' : new RegExp('^(?:jarvis|yarvis|jarbis|yarbis|harvis|charvis)' + LLAMA).test(n) || /^(?:jarvis|yarvis|jarbis|yarbis|harvis|charvis)$/.test(n) ? 'JARVIS' : '';
+}
 /** Quita muletillas y palabras de cortesía; devuelve {raw, n} alineados. */
 function clean(text) {
   let raw = text.normalize('NFC').trim().replace(/^[¿¡\s]+/, '');
@@ -117,7 +123,7 @@ function clean(text) {
   m = norm(raw).match(/^([a-z]{4,8})([,.]?)\s+(?=\S)/);
   if (m && lev(m[1], 'jarvis') <= (m[2] ? 3 : 2)) { raw = raw.slice(m[0].length).replace(/^[¿¡\s]+/, ''); strip(); }
   // Con la armadura Ultron también se le llama así. «Ultron es el villano…» no es una llamada.
-  m = norm(raw).match(/^ultr[oa][nm](?:[,.:;!]+\s*|\s+(?!(?:es|era|fue|tiene|y|de|contra|aparece|muere)\b))(?=\S)/);
+  m = norm(raw).match(ULTRON);
   if (m) { raw = raw.slice(m[0].length).replace(/^[¿¡\s]+/, ''); strip(); }
   const cut = norm(raw).search(TAIL);
   const end = (raw.slice(cut).match(/^[?!]/) || [''])[0];
@@ -348,4 +354,4 @@ function parse(text) {
 
 const yes = (t) => /^(?:si|yes|yeah|yep|sure|confirm|confirmed|go ahead|do it|please do|claro|confirmo|confirmado|adelante|hazlo|dale|procede|afirmativo|correcto|de acuerdo|ok|okay|vale|por supuesto)\b/.test(clean(t).n || norm(t).replace(/^[^a-z]+/, ''));
 
-module.exports = { SAFE: CHAIN_OK, norm, lev, clean, parse, calc, parseDuration, parseClock, wordsToNumbers, yes };
+module.exports = { SAFE: CHAIN_OK, norm, lev, clean, nombre, parse, calc, parseDuration, parseClock, wordsToNumbers, yes };

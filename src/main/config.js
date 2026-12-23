@@ -31,6 +31,8 @@ const DEFAULTS = {
   vozIngles: 'piper:jarvis-medium-en', // voz local del modo inglés
   vozOnline: '',           // ID de una voz de Fish Audio, o vacío
   vozOnlineIngles: '',     // lo mismo para cuando habla inglés
+  vozUltron: '',           // voz de Fish Audio con la armadura Ultron; vacío: la de siempre
+  vozUltronIngles: '',
   vocesFish: [],           // [{ id, name }]
   velocidad: 1,
   volumenVoz: 0.9,
@@ -108,7 +110,7 @@ function sanitize(input, prev = DEFAULTS) {
     if (RANGES[k]) v = Number.isFinite(v) ? Math.min(RANGES[k][1], Math.max(RANGES[k][0], v)) : def;
     if (k === 'acento' && !/^#[0-9a-f]{6}$/i.test(v)) v = def;
     if (k === 'brillo' && !/^#[0-9a-f]{6}$/i.test(v)) v = '';
-    if (/^vozOnline/.test(k) && !FISH_ID.test(v)) v = '';
+    if (/^voz(?:Online|Ultron)/.test(k) && !FISH_ID.test(v)) v = '';
     if (k === 'vocesFish') v = (Array.isArray(v) ? v : []).filter((x, i, l) => x && FISH_ID.test(x.id) && l.findIndex((y) => y?.id === x.id) === i).slice(0, 30).map((x) => ({ id: x.id, name: String(x.name || 'Voz').slice(0, 60) }));
     if (k === 'ciudad') v = v.trim().slice(0, 60);
     if (k === 'tratamiento') v = v.slice(0, 30);
@@ -134,7 +136,10 @@ function writeJson(file, value) {
 }
 
 let current = sanitize(readJson(FILE, {}));
+/** Voz en línea que toca según el idioma y la armadura. */
+const vozFish = (c, en) => { const k = en ? 'Ingles' : ''; return (c.paleta === 'ultron' && c['vozUltron' + k]) || c['vozOnline' + k]; };
 module.exports = {
+  vozFish,
   conArmadura,
   DATA, DEFAULTS, sanitize, readJson, writeJson,
   get: () => current,

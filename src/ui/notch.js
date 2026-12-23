@@ -127,6 +127,15 @@ async function captureOn() {
     stream = st; video.srcObject = st; await video.play();
   } catch (e) { api.send('log', 'cristal real no disponible: ' + e.message); captureOff(); } finally { capBusy = false; }
 }
+/** Foto de una pantalla en PNG. Se hace aquí porque pedirla al proceso principal traba el mouse. */
+async function foto({ id, w, h }) {
+  const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, minWidth: w, maxWidth: w, minHeight: h, maxHeight: h } } });
+  try {
+    const v = document.createElement('video'); v.muted = true; v.srcObject = st; await v.play();
+    const c = new OffscreenCanvas(v.videoWidth, v.videoHeight); c.getContext('2d').drawImage(v, 0, 0);
+    return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  } finally { st.getTracks().forEach((t) => t.stop()); }
+}
 function captureOff() { stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
 function captureSoonOff() { if (!capStop) capStop = setTimeout(() => { capStop = 0; captureOff(); }, 1500); }
 function grab(now) {
@@ -242,5 +251,5 @@ main.addEventListener('click', (e) => {
 const fit = () => { glass.resize(W, H, devicePixelRatio); wake(); };
 glass.onRestore = wake;
 api.invoke('init').then((d) => { ready = d.ready; timer = d.timer; applyConfig(d.config); enClase(d.clase); glass.resize(W, H, devicePixelRatio); tickClock(); addEventListener('resize', fit); wake(); api.send('log', 'notch listo'); });
-// Solo para las pruebas automáticas
-window.__notch = { S, soft, get view() { return view; }, get stream() { return !!stream; }, mic, voice, setHover };
+// Para las pruebas automáticas y para `foto`, que pide el proceso principal
+window.__notch = { S, soft, get view() { return view; }, get stream() { return !!stream; }, mic, voice, setHover, foto };

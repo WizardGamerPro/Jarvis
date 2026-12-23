@@ -209,7 +209,10 @@ class Assistant {
   clearHistory() { this.history = []; cfg.writeJson(HIST, []); }
 
   // ---------- Agente ----------
+  /** El nombre con que lo llaman decide la armadura. */
+  llaman(k) { const p = cfg.get().paleta; if (k === 'ULTRON' ? p !== 'ultron' : k === 'JARVIS' && p === 'ultron') this.onAppearance({ paleta: k === 'ULTRON' ? 'ultron' : 'mark' }); }
   async process(text, audio = '') {
+    this.llaman(intents.nombre(text));
     const turn = ++this.turn;
     const alive = () => this.turn === turn;
     const lang = cfg.get().seguirIdioma && en.spoken(text);
@@ -261,7 +264,7 @@ class Assistant {
     switch (act.a) {
       case 'descartar': return null;
       case 'desconectar': this.followup = null; return { say: this.h('Desconectando%.'), quick: true }; // quick: no vuelve a escuchar
-      case 'identidad': return this.h((c.paleta === 'ultron' ? 'Soy Ultron%.' : 'Soy Jarvis%.') + ' Su asistente personal. ' + (c.conversacion === 'auto' && this.online.hasKey ? 'Le escucho en este equipo y converso en línea cuando hay internet.' : (c.vozOnline || c.vozOnlineIngles) && this.fish.hasKey ? 'Pienso en este equipo; solo mi voz viene de internet.' : 'Funciono por completo en este equipo, sin enviar nada a internet.'));
+      case 'identidad': return this.h((c.paleta === 'ultron' ? 'Soy Ultron%.' : 'Soy Jarvis%.') + ' Su asistente personal. ' + (c.conversacion === 'auto' && this.online.hasKey ? 'Le escucho en este equipo y converso en línea cuando hay internet.' : (cfg.vozFish(c, false) || cfg.vozFish(c, true)) && this.fish.hasKey ? 'Pienso en este equipo; solo mi voz viene de internet.' : 'Funciono por completo en este equipo, sin enviar nada a internet.'));
       case 'ayuda': return this.h('Puedo abrir y cerrar aplicaciones, controlar el volumen, el brillo y la música, buscar en la web, crear temporizadores y notas, leer y crear documentos, recordar lo que me pida, decirle el clima y las noticias, consultar su calendario y su correo, redactar, traducir o corregir el texto que seleccione, y conversar%.');
       case 'reiniciar_chat': this.llm.send({ t: 'reset' }); this.online.reset(); return this.h('Memoria de la conversación borrada%.');
       case 'central': this.openCentral(act.v); return this.h(act.v ? 'Armadura lista%.' : 'Aquí me tiene%.');
@@ -1043,7 +1046,7 @@ class Assistant {
   }
 
   // ---------- Voz ----------
-  openSpeech() { this.tts.ensure(); return (this.speech = { id: ++this.id, n: 0, played: 0, closed: false, opts: {}, texts: [], chain: Promise.resolve(), fish: (this.fish.available() && cfg.get()[this.english ? 'vozOnlineIngles' : 'vozOnline']) || '', jobs: [], out: Promise.resolve() }); }
+  openSpeech() { this.tts.ensure(); return (this.speech = { id: ++this.id, n: 0, played: 0, closed: false, opts: {}, texts: [], chain: Promise.resolve(), fish: (this.fish.available() && cfg.vozFish(cfg.get(), this.english)) || '', jobs: [], out: Promise.resolve() }); }
   /** Frases que se van a decir. En modo inglés, traducidas; lo que es del usuario queda marcado (es) para traducirlo después. */
   pieces(text) { return (this.english ? en.speak(text) : [{ text }]).flatMap((x) => T.split(x.text).map((t) => ({ text: t, es: x.es }))); }
   /** Lo demasiado largo no se dice entero: tras un buen comienzo, el resto queda en el panel de lectura. true si esta frase ya no se dice. */
@@ -1098,7 +1101,7 @@ class Assistant {
     const local = () => (this.tts.running ? this.tts.send({ t: 'say', id: s.id, n, text: clean, voice: eng ? c.vozIngles : c.voz, speed: speed }) : this.onTts({ t: 'error', id: s.id, n, msg: 'voz local no disponible' }));
     if (c.hablar && clean && s.fish) {
       // Dos frases a la vez como mucho, y siempre en orden. Si una falla, el resto de la respuesta sigue con la voz local.
-      const job = Promise.resolve(s.jobs.at(-2)).then(() => (this.speech === s && s.fish ? this.fish.synth(clean, (this.english && es && c.vozOnline) || s.fish, speed) : null)).catch(() => null);
+      const job = Promise.resolve(s.jobs.at(-2)).then(() => (this.speech === s && s.fish ? this.fish.synth(clean, (this.english && es && cfg.vozFish(c, false)) || s.fish, speed) : null)).catch(() => null);
       s.jobs.push(job);
       s.out = s.out.then(async () => {
         const a = await job;
