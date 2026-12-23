@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://wizardgamerpro.github.io/Jarvis/"><img src="docs/img/armaduras.webp" alt="La ventana de Jarvis pasando por sus cuatro armaduras: Mark, Ultron, Vision y Máquina de Guerra" width="100%"></a>
+<img src="docs/img/armaduras.webp" alt="La ventana de Jarvis pasando por sus cuatro armaduras: Mark, Ultron, Vision y Máquina de Guerra" width="100%">
 
 <img src="docs/img/icono.png" alt="" width="96">
 
@@ -9,10 +9,6 @@
 **Háblele a su computador.** Jarvis abre, busca, escribe, estudia con usted y maneja las ventanas.<br>En español, desde Windows.
 
 [![Última versión](https://img.shields.io/github/v/release/WizardGamerPro/Jarvis?label=versi%C3%B3n&color=86e0ff&labelColor=061420)](https://github.com/WizardGamerPro/Jarvis/releases) ![Windows](https://img.shields.io/badge/para-Windows-f2b84b?labelColor=061420) ![Funciona sin internet](https://img.shields.io/badge/conversa-sin%20internet-4fc79b?labelColor=061420)
-
-### [▶ Pruébelo en la página interactiva](https://wizardgamerpro.github.io/Jarvis/)
-
-Dele órdenes, cambie de armadura y recorra un encargo del piloto, sin instalar nada.
 
 </div>
 
