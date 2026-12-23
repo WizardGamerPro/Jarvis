@@ -1,7 +1,7 @@
 'use strict';
 // Pasa las claves y los ajustes a Jarvis en el celular, por el WiFi de casa y cifrados con el código que muestra el celular.
 const net = require('net'), os = require('os'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const PORT = 47811, AJUSTES = ['tratamiento', 'ciudad', 'habla', 'seguirIdioma', 'vozOnline', 'vozOnlineIngles', 'velocidad', 'volumenVoz', 'ubicacionAuto', 'continua', 'rutinas', 'vocesFish', 'cerebro', 'cerebroUrl', 'cerebroModelo', 'funciones'];
+const PORT = 47811, AJUSTES = ['tratamiento', 'ciudad', 'habla', 'seguirIdioma', 'vozOnline', 'vozOnlineIngles', 'velocidad', 'volumenVoz', 'ubicacionAuto', 'continua', 'rutinas', 'vocesFish', 'cerebro', 'cerebroUrl', 'cerebroModelo', 'funciones', 'vozUltron', 'vozUltronIngles'];
 const fail = (msg) => Object.assign(new Error(msg), { kind: 'celular' });
 
 function cleanCode(t) {

@@ -55,7 +55,12 @@ class Accounts {
   }
   save() { if (!this.data.cal.length && !this.data.mail) fs.rmSync(this.file, { force: true }); else fs.writeFileSync(this.file, this.crypto.encrypt(JSON.stringify(this.data))); }
   /** Lo que puede mostrarse: nunca direcciones privadas ni contraseñas. */
-  get status() { return { cal: this.data.cal.map((c) => c.name), mail: this.data.mail?.user || '' }; }
+  get status() { return { cal: this.data.cal.map((c) => c.name), mail: this.data.mail?.user || '', mails: this.mails.map((m) => m.user) }; }
+  /** Todos los correos conectados. El primero sigue en `mail`, donde lo buscan las versiones anteriores. */
+  get mails() { return this.data.mail ? [this.data.mail, ...(this.data.mas || [])] : []; }
+  set mails(l) { [this.data.mail = null, ...this.data.mas] = l; this.save(); }
+  /** ¿Eso que dijo es una de sus cuentas? «mi canal» es micanal12@… Solo si tiene varias. */
+  cual(dicho) { const j = (t) => norm(t).replace(/^(?:(?:la|mi) )?cuenta (?:de )?|@.*$|[^a-zñ]/g, ''), d = j(dicho || ''); return d && this.mails.length > 1 ? this.mails.find((m) => j(m.user) === d)?.user || '' : ''; }
 
   async ics(url) {
     const hit = this.cache.get(url); if (hit && Date.now() - hit.at < 5 * 60000) return hit.text;
@@ -104,13 +109,20 @@ class Accounts {
     const host = await this.servidor(u); if (host === 'microsoft') throw fail(MICROSOFT);
     if (host === 'imap.gmail.com' && !/^[a-z]{16}$/i.test(p)) throw fail('Esa no es una contraseña de aplicación: son 16 letras que crea Google, no su contraseña normal. Pulse “Crear contraseña”.'); // la normal ni se envía
     const mail = { user: u, pass: p, host };
-    await this.imapRun(mail, async () => {}); this.data.mail = mail; this.save();
+    const l = this.mails, i = l.findIndex((m) => m.user === u); if (i < 0 && l.length >= 5) throw fail('Ya hay cinco correos.');
+    await this.imapRun(mail, async () => {}); const ya = this.mails.filter((m) => m.user !== u); ya.splice(i < 0 ? ya.length : i, 0, mail); this.mails = ya;
   }
-  clearMail() { this.data.mail = null; this.save(); }
+  clearMail(user) { this.mails = user ? this.mails.filter((m) => m.user !== user) : []; }
   /** Correos recibidos, del más nuevo al más viejo (al revés con old). Sin resultados en dos semanas, busca en toda la bandeja. leer: índice del que se quiere con su texto. */
-  async inbox({ from = '', text = '', unread = false, since = null, before = null, old = false, leer = -1, days = 14, max = 150 } = {}) {
+  async inbox({ cuenta = '', leer = -1, ...q } = {}) {
+    const l = this.mails.filter((m) => !cuenta || m.user === cuenta); if (l.length === 1) return this.buzon(l[0], { ...q, leer });
+    const got = await Promise.allSettled(l.map(async (m) => (await this.buzon(m, q)).map((x) => ({ ...x, cuenta: m.user })))); if (got.every((g) => g.status === 'rejected')) throw got[0].reason;
+    const todos = got.flatMap((g) => g.value || []).sort((a, b) => (q.old ? a.at - b.at : b.at - a.at)), m = todos[leer]; if (m) m.texto = await this.imapRun(l.find((x) => x.user === m.cuenta), (c) => cuerpo(c, m.uid));
+    return Object.assign(todos, { faltan: got.some((g) => g.status === 'rejected') });
+  }
+  async buzon(mail, { from = '', text = '', unread = false, since = null, before = null, old = false, leer = -1, days = 14, max = 150 } = {}) {
     const palabras = (t) => t.split(/[^\p{L}\d@._-]+/u).filter((x) => x.length > 2), larga = (t) => palabras(t).sort((a, b) => b.length - a.length)[0], w = palabras(from).map(norm);
-    return this.imapRun(this.data.mail, async (c) => {
+    return this.imapRun(mail, async (c) => {
       const pide = async (q) => {
         const ids = (await c.search({ ...q, ...(unread ? { seen: false } : {}), ...(since ? { since: new Date(since - DAY) } : {}), ...(before ? { before: new Date(+before + DAY) } : {}) }, { uid: true })) || [], out = [];
         if (ids.length) for await (const m of c.fetch((old ? ids.slice(0, 30) : ids.slice(-max)).join(','), { envelope: true, flags: true }, { uid: true })) {

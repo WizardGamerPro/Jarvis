@@ -9,6 +9,7 @@ const { Actualiza } = require('./actualiza');
 
 const ROOT = path.join(__dirname, '..', '..');
 const UI = path.join(ROOT, 'src', 'ui');
+const complementos = require('./complementos'); let extras = [];
 const TEST = process.env.JARVIS_TEST;
 app.setPath('userData', path.join(cfg.DATA, TEST ? 'electron-test' : 'electron'));
 app.setAppUserModelId('local.jarvis.voice');
@@ -308,6 +309,7 @@ function refreshTray(clase = jarvis?.clase) {
   const radio = (key, list) => list.map(([v, label]) => ({ label, type: 'radio', checked: c[key] === v, click: () => applyConfig({ [key]: v }) }));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir Jarvis', click: () => openCentral() },
+    ...extras.flatMap((e) => e.menu || []),
     { label: `Hablar con ${NOMBRE[c.paleta]}`, sublabel: k.agente, click: () => jarvis.tap('agente') },
     { label: 'Dictar', sublabel: k.dictado, click: () => jarvis.tap('dictado') },
     { label: 'Escribir o adjuntar archivos…', click: openWriter },
@@ -345,7 +347,7 @@ async function vigilaVersion() {
   if (!nueva || nueva.version === avisada || nueva.version === actualiza.fallida) return; avisada = nueva.version;
   tray?.displayBalloon({ title: `Hay una versión nueva de Jarvis: ${nueva.version}`, content: nueva.completa ? 'Esta necesita el instalador completo.' : `${nueva.notas || 'Mejoras y correcciones.'} Diga «Jarvis, actualízate» o use el menú de su icono.` });
 }
-function quit() { quitting = true; hotkeys.stop(); for (const w of [stt, tts, llm, palabra]) w.stop(); app.quit(); }
+function quit() { quitting = true; for (const e of extras) e.para?.(); hotkeys.stop(); for (const w of [stt, tts, llm, palabra]) w.stop(); app.quit(); }
 
 // ---------- Comunicación con las ventanas ----------
 // ---------- El nombre dicho en voz alta ----------
@@ -451,7 +453,7 @@ function wireIpc() {
   handle('elegirCarpeta', async (d, e) => { const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Carpeta donde Jarvis puede buscar', properties: ['openDirectory'] }); return r.canceled ? '' : r.filePaths[0] || ''; });
   handle('funcionClave', (d) => { if (cfg.get().funciones.some((f) => f.id === d?.id)) secretos.set('f_' + d.id, String(d.clave || '')); toSettings('status', status()); });
   handle('calAdd', (u) => safe(() => accounts.addCalendar(u))); handle('calDel', (i) => { accounts.removeCalendar(+i); toSettings('status', status()); });
-  handle('mailSet', (d) => safe(() => accounts.setMail(d?.user, d?.pass))); handle('mailClear', () => { accounts.clearMail(); toSettings('status', status()); });
+  handle('mailSet', (d) => safe(() => accounts.setMail(d?.user, d?.pass))); handle('mailClear', (u) => { accounts.clearMail(String(u || '')); toSettings('status', status()); });
   on('openCalHelp', () => shell.openExternal('https://calendar.google.com/calendar/u/0/r/settings')); on('openMailHelp', () => shell.openExternal('https://myaccount.google.com/apppasswords'));
   // Voces de Fish Audio
   const addVoices = (l) => applyConfig({ vocesFish: [...cfg.get().vocesFish, ...l] }), safe = async (f) => { try { await f(); toSettings('status', status()); return { ok: true }; } catch (e) { return { ok: false, msg: e.kind ? e.message : 'No se pudo completar en este equipo.' }; } };
@@ -486,7 +488,7 @@ function voices() {
 }
 
 // ---------- Arranque ----------
-app.on('second-instance', () => openCentral());
+app.on('second-instance', (_e, argv) => { if (!extras.some((e) => e.args?.(argv))) openCentral(); });
 app.on('window-all-closed', () => {});
 app.on('child-process-gone', (_e, d) => log(`proceso caído: ${d.type} ${d.name || ''} ${d.reason} ${d.exitCode}`));
 app.on('before-quit', () => { log('cerrando'); quitting = true; hotkeys.stop(); for (const w of [stt, tts, llm, palabra]) w.stop(); });
@@ -495,8 +497,8 @@ app.whenReady().then(() => {
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
   protocol.handle('app', async (req) => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '');
-    const file = path.resolve(UI, rel);
-    if (!file.startsWith(UI + path.sep) || !fs.existsSync(file)) return new Response('', { status: 404 });
+    const raiz = extras.find((e) => e.host === new URL(req.url).hostname)?.raiz || UI, file = path.resolve(raiz, rel);
+    if (!file.startsWith(raiz + path.sep) || !fs.existsSync(file)) return new Response('', { status: 404 });
     const csp = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'self'";
     return new Response(await fs.promises.readFile(file), { headers: { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-security-policy': csp, 'cache-control': 'no-store' } });
   });
@@ -526,6 +528,7 @@ app.whenReady().then(() => {
   const lowSpace = () => { const l = drives().filter((d) => d.free < 5 * 1073741824 && d.total > 30 * 1073741824); if (l.length && Date.now() - warned > 86400000) { warned = Date.now(); tray?.displayBalloon({ title: 'Queda poco espacio', content: l.map((d) => `${d.root[0]}: ${gb(d.free)} libres`).join(', ') + '. Diga "analiza mi disco".' }); } };
   if (!TEST) { setTimeout(lowSpace, 120000); setInterval(lowSpace, 3600000); }
   jarvis = new Assistant({ actualiza, secretos, search, analyzeDisk: (l) => disk.start(l), app, stt, tts, fish, memory, accounts, llm, online, log, hotkeys, openSettings, openCentral, capture, ventana, openCircle, onAppearance: applyConfig, ui: (ch, d) => { if (ch === 'view' && d.phase === 'listening' && cfg.get().pantalla === 'cursor') placeNotch(); if (ch === 'view' && d.phase !== 'idle') { demoTimers.forEach(clearTimeout); notch?.moveTop(); } ui(ch, d); } });
+  extras = complementos.filter((c) => c.arranca).map((c) => c.arranca({ app, BrowserWindow, shell, dialog, safeStorage, handle, on, jarvis, online, accounts, secretos, cfg, log, TEST, ROOT }));
   wireIpc();
   for (const w of [stt, tts, llm]) {
     w.on('log', log);
@@ -559,5 +562,5 @@ app.whenReady().then(() => {
   log('Jarvis iniciado'); jarvis.recuperaClase();
   notch.webContents.once('did-finish-load', () => setTimeout(() => { if (!actualiza.confirma()) return; log('actualizado a ' + actualiza.version); if (!TEST) tray.displayBalloon({ title: 'Jarvis está al día', content: `Ya tiene la versión ${actualiza.version}.` }); }, 1500));
   if (!TEST) { setTimeout(vigilaVersion, 45000); setInterval(vigilaVersion, 12 * 3600000); }
-  if (TEST) require(path.resolve(TEST))({ oyePalabra, secretos, search, app, jarvis, disk, fish, memory, accounts, online, startCircle, openWriter, get escribir() { return escribir; }, capture, get hoja() { return hoja; }, get informe() { return informe; }, get circulo() { return circulo; }, stt, tts, llm, cfg, applyConfig, openSettings, log, hotkeys, demo, quit, get notch() { return notch; }, get ajustes() { return ajustes; }, openCentral, ventana, get central() { return central; } });
+  if (TEST) require(path.resolve(TEST))({ oyePalabra, extras, secretos, search, app, jarvis, disk, fish, memory, accounts, online, startCircle, openWriter, get escribir() { return escribir; }, capture, get hoja() { return hoja; }, get informe() { return informe; }, get circulo() { return circulo; }, stt, tts, llm, cfg, applyConfig, openSettings, log, hotkeys, demo, quit, get notch() { return notch; }, get ajustes() { return ajustes; }, openCentral, ventana, get central() { return central; } });
 });

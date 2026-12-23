@@ -158,7 +158,8 @@ function people(s) {
   const row = (label, sub, del, say) => { const r = el('div', 'item'), l = el('span', '', label), b = el('button', '', 'Quitar'); if (sub) l.append(el('small', '', sub)); b.setAttribute('aria-label', say + ' ' + label); b.onclick = del; r.append(l, b); return r; };
   $('#memoria').replaceChildren(...(s.memory.length ? s.memory.map((x) => row(x.t, new Date(x.at).toLocaleDateString('es-CO', { dateStyle: 'long' }), () => api.invoke('memDel', x.at), 'Olvidar')) : [el('div', 'item', 'Todavía nada.')]));
   $('#calendarios').hidden = !s.accounts.cal.length; $('#calendarios').replaceChildren(...s.accounts.cal.map((n, i) => row(n, '', () => api.invoke('calDel', i), 'Quitar el calendario')));
-  $('#mailMsg').textContent = s.accounts.mail ? 'Conectado: ' + s.accounts.mail : 'Gmail, Google Workspace, Yahoo o iCloud.'; $('#mailQuitar').hidden = !s.accounts.mail;
+  $('#correos').hidden = !s.accounts.mails.length; $('#correos').replaceChildren(...s.accounts.mails.map((u) => row(u, 'Conectado', () => api.invoke('mailClear', u), 'Quitar el correo')));
+  $('#mailMsg').textContent = 'Gmail, Google Workspace, Yahoo o iCloud. Puede conectar varios.';
 }
 /** Textos que dependen de si la conversación sale a internet. */
 // ---------- Proveedor propio y funciones propias ----------
@@ -276,7 +277,7 @@ $('#mailForm').onsubmit = async (e) => {
   b.disabled = true; $('#mailMsg').textContent = 'Comprobando…'; const r = await api.invoke('mailSet', { user: u.value, pass: p.value }).catch(() => ({ ok: false, msg: 'No se pudo completar.' })); b.disabled = false;
   if (r.ok) u.value = p.value = ''; else $('#mailMsg').textContent = r.msg;
 };
-$('#mailQuitar').onclick = () => api.invoke('mailClear'); $('#mailAyuda').onclick = () => api.send('openMailHelp'); $('#calAyuda').onclick = () => api.send('openCalHelp');
+$('#mailAyuda').onclick = () => api.send('openMailHelp'); $('#calAyuda').onclick = () => api.send('openCalHelp');
 fishForm('#buscaForm', '#buscaClave', '#buscaEstado', 'searchKey', 'Comprobando con Tavily…');
 fishForm('#celularForm', '#celularCodigo', '#celularEstado', 'phoneSend', 'Buscando el celular en el WiFi…');
 $('#buscaQuitar').onclick = () => api.invoke('searchClear'); $('#buscaCrear').onclick = () => api.send('openSearchKeys');

@@ -215,6 +215,8 @@ const RULES = [
   [/^(?:pon(?:me)?|crea|inicia|programa|activa|configura)?(?: ?(?:un|una|el|la))? ?(temporizador|alarma|cronometro|cuenta atras|recordatorio)\b(.*)$/, (m, g) => reminder(m[2], g(2))],
   [/^(?:despiertame|levantame) (.*)$/, (m, g) => reminder(m[1], g(1))],
 
+  ...require('./complementos').flatMap((c) => c.reglas?.({ wordsToNumbers }) || []),
+
   [/^(?:lee|leeme|dime|cuales son|muestrame|que dicen)(?: mis| las| todas mis)* notas$/, () => ({ a: 'leer_notas' })],
   [/^abre(?: mis| las)* notas$/, () => ({ a: 'abrir_notas' })],
   [/^(?:anota|apunta|toma nota(?: de)?|crea una nota|nueva nota|agrega una nota|haz una nota)(?: que| de que| con| diciendo)?[\s:,]+(.+)$/, (m, g) => ({ a: 'nota', v: g(1) })],

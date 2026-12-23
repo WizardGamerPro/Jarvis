@@ -109,7 +109,7 @@ De fábrica, Jarvis conversa sin internet. Si usted activa Gemini:
 | Una frase que no se entienda bien | Google recibe ese audio; se puede apagar |
 | Los documentos que le pide leer | Google recibe el texto, salvo que diga “en privado” |
 | Una clase transcrita | El audio no sale ni se guarda; Google recibe el texto para los apuntes, salvo que diga “en privado” |
-| Lo que encuentra en su correo y sus calendarios | Nunca va a Google |
+| Lo que encuentra en su correo y sus calendarios | Nunca va a Gemini |
 | La ventana que maneja el piloto | Google recibe la imagen, nunca con una contraseña a la vista |
 
 El clima, las noticias y las búsquedas consultan internet cuando usted los pide. Si activa una voz de Fish Audio, ese servicio recibe el texto de lo que Jarvis dice.

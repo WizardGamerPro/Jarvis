@@ -9,7 +9,7 @@ const intents = require('./intents');
 const fs = require('fs');
 const tools = require('./tools');
 const en = require('./en'), docs = require('./docs'), web = require('./web');
-const files = require('./files'), rutinas = require('./rutinas'), crear = require('./crear'), pagina = require('./pagina'), casa = require('./casa');
+const files = require('./files'), rutinas = require('./rutinas'), crear = require('./crear'), pagina = require('./pagina'), casa = require('./casa'), complementos = require('./complementos');
 const skills = require('./skills');
 const funciones = require('./funciones');
 const piloto = require('./piloto');
@@ -423,7 +423,7 @@ class Assistant {
       case 'crear': return this.crear(act, alive);
       case 'casa': return this.casa(act);
       case 'transformar': return this.transform(act, alive);
-      default: return false;
+      default: { const c = complementos.find((x) => x.haz?.[act.a]); return c ? c.haz[act.a](this, act) : false; }
     }
   }
   number(v) { return Number.isFinite(v) ? (Math.round(v * 1e4) / 1e4).toLocaleString('es-CO', { maximumFractionDigits: 4 }) : 'un valor indefinido'; }
@@ -895,10 +895,11 @@ class Assistant {
     this.private = true; // desde aquí hay datos suyos: no van a Gemini ni al historial
     this.view('thinking', { sub: 'consultando su correo' });
     const sigue = act.cual === 'otro' || act.cual === 'mismo' ? this.carta : null, i = !sigue ? 0 : act.cual === 'otro' ? sigue.i + 1 : sigue.i, uno = act.leer || ['ultimo', 'antiguo', 'otro', 'mismo'].includes(act.cual);
-    const q = sigue?.q || { from: act.de, text: act.buscar || '', unread: act.nuevos && !act.de, old: act.cual === 'antiguo', ...(act.desde ? { since: new Date(act.desde), before: new Date(act.hasta + 86400000) } : {}) };
+    const cuenta = this.accounts.cual?.(act.de) || '', q = sigue?.q || { cuenta, from: cuenta ? '' : act.de, text: act.buscar || '', unread: act.nuevos && (!act.de || !!cuenta), old: act.cual === 'antiguo', ...(act.desde ? { since: new Date(act.desde), before: new Date(act.hasta + 86400000) } : {}) };
     let l; try { l = await this.accounts.inbox({ ...q, leer: act.leer ? i : -1 }); } catch (e) { this.log('correo: ' + e.message); return this.h((e.kind ? e.message.replace(/\.$/, '') : 'No pude leer el correo') + '%.'); }
     if (!alive()) return null;
-    if (!l.length) return this.h(q.from ? `No encuentro correos de ${q.from}%.` : q.text || q.since ? 'No encuentro ningún correo así%.' : q.unread ? 'No tiene correos sin leer de las últimas dos semanas%.' : 'No hay correos recientes%.');
+    const de = q.from || (q.cuenta || '').split('@')[0], falta = l.faltan ? ' Una de sus cuentas de correo no respondió.' : '';
+    if (!l.length) return this.h(q.from ? `No encuentro correos de ${q.from}%.` : q.text || q.since ? 'No encuentro ningún correo así%.' : q.unread ? 'No tiene correos sin leer de las últimas dos semanas%.' : 'No hay correos recientes%.') + falta;
     this.carta = { q, i: Math.min(i, l.length - 1), turno: this.turn };
     const n = l.length, ago = (t) => { const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : d < 7 ? `hace ${d} días` : 'el ' + new Date(t).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(',', ''); };
     if (uno) {
@@ -918,7 +919,7 @@ class Assistant {
       frases(sp.end()); if (!dicho) this.queue(voz, t.replace(/\s+/g, ' ').slice(0, 300));
       this.closeSpeech(voz); return 'shown';
     }
-    return this.h(`Tiene ${n === 1 ? 'un correo' : (n >= 150 ? 'más de ' : '') + n + ' correos'}${q.unread ? ' sin leer' : ''}${q.from ? ' de ' + q.from : ''}%. `) + l.slice(0, 4).map((m) => `${m.from}, ${ago(m.at)}: ${m.subject.slice(0, 110).replace(/[.\s]*$/, '.')}`).join(' ') + (n > 4 ? ' Esos son los más recientes.' : '');
+    return this.h(`Tiene ${n === 1 ? 'un correo' : (n >= 150 ? 'más de ' : '') + n + ' correos'}${q.unread ? ' sin leer' : ''}${de ? ' de ' + de : ''}%. `) + l.slice(0, 4).map((m) => `${m.from}, ${ago(m.at)}: ${m.subject.slice(0, 110).replace(/[.\s]*$/, '.')}`).join(' ') + (n > 4 ? ' Esos son los más recientes.' : '') + falta;
   }
   /** Lo que el usuario eligió hacer con la zona rodeada. */
   async circled(action, image) {

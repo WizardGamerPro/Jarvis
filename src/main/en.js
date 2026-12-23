@@ -91,6 +91,7 @@ const T = [
   ['No pude leer el correo%.', 'I could not read your mail%.'], ['No pude conectar con el correo%.', 'I could not reach your mail%.'], ['No pude conectar con imap{x}%.', 'I could not reach your mail%.'], ['El correo rechazó la dirección o la contraseña de aplicación%.', 'The mail server rejected the address or the app password%.'],
   ['No encuentro {x} en su calendario%.', 'I cannot find {x} on your calendar%.'], ['No veo más eventos en su calendario%.', 'I see no more events on your calendar%.'], ['En esos días no tuvo nada en el calendario%.', 'You had nothing on your calendar those days%.'], ['{v} no tuvo nada en el calendario%.', 'You had nothing on your calendar {v}%.'],
   ['{v} no tiene nada más en el calendario%.', 'You have nothing else {v} on your calendar%.'], ['En esos días no tiene nada en el calendario%.', 'You have nothing on your calendar those days%.'], ['{v} no tiene nada en el calendario%.', 'You have nothing on your calendar {v}%.'],
+  ['Una de sus cuentas de correo no respondió.', 'One of your mail accounts did not respond.'],
   ['No encuentro correos de {x}%.', 'I cannot find any mail from {x}%.'],
   ['Para investigar necesito una clave gratuita de Tavily%. Puede ponerla en Ajustes, en Agente.', 'To research I need a free Tavily key%. You can add it in Settings, under Agent.'], ['Para investigar necesito la conversación en línea%.', 'To research I need online conversation%.'], ['Se acabó el uso gratuito por ahora%. Inténtelo en unos minutos.', 'The free allowance has run out for now%. Please try again in a few minutes.'], ['Tavily rechazó la clave%. Revísela en Ajustes.', 'Tavily rejected the key%. Please check it in Settings.'], ['No pude completar la investigación%. Inténtelo de nuevo en un momento.', 'I could not complete the research%. Please try again in a moment.'],
   ['Todavía no he hecho ningún informe%. Diga investiga y el tema.', 'I have not prepared any reports yet%. Ask me to research a topic.'], ['No hay ningún informe abierto%.', 'There is no report open%.'], ['No veo ese bloque en el informe%.', 'I cannot see that section in the report%.'],
@@ -114,6 +115,7 @@ const T = [
 ];
 const HON = '(, [^.,:;?]{1,30})?', esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Los valores y nombres no pasan de una frase a otra; el texto del usuario sí puede.
+T.push(...require('./complementos').flatMap((c) => c.en || []));
 const RULES = T.map(([es, en, only]) => ({ en, only, kinds: [...es.matchAll(/\{(\w)\}|%/g)].map((m) => m[1] || '%'), re: new RegExp('^' + esc(es).replace(/\\\{(\w)\\\}/g, (_, k) => (k === 'x' ? '(.+?)' : '((?:(?![.?!] ).)+?)')).replace('%', HON) + '$', 'su') }));
 const own = (t, auto) => (score(t) < 0 || (auto && !spanish(t)) ? t : `\x01${t}\x02`);
 const slot = (k, t) => {
@@ -139,7 +141,7 @@ const FREE = [
   // Listas con contenido del usuario
   [/^(Hoy|Mañana|El .+?|En esos días|En los próximos doce meses) (tiene|tuvo) (un evento|\d+ eventos)(, [^.,:;?]{1,30})?: (.+?)(?:; y (\d+) más)?\.( Le dejo la lista en pantalla\.)?( Uno de los calendarios no respondió\.)?$/su, ([, dia, v, n, hon, lista, mas, panel, miss]) => `You ${v === 'tuvo' ? 'had' : 'have'} ${n === 'un evento' ? 'one event' : n.replace('eventos', 'events')}${/^En los/.test(dia) ? ' in the next twelve months' : /^En/.test(dia) ? '' : ' ' + slot('v', dia)}${hon || ''}: `
     + lista.split('; ').map(evento).join('; ') + (mas ? `; and ${mas} more.` : '.') + (panel ? ' I have left the list on screen.' : '') + (miss ? ' One of the calendars did not respond.' : '')],
-  [/^Tiene (un correo|(más de )?(\d+) correos)( sin leer)?(?: de (.+?))?(, [^.,:;?]{1,30})?\. (.+?)( Esos son los más recientes\.)?$/su, (m) => `You have ${m[3] ? (m[2] ? 'more than ' : '') + m[3] : 'one'}${m[4] ? ' unread' : ''} ${m[3] ? 'emails' : 'email'}${m[5] ? ` from ${own(m[5])}` : ''}${m[6] || ''}. ${own(m[7])}${m[8] ? ' Those are the most recent.' : ''}`],
+  [/^Tiene (un correo|(más de )?(\d+) correos)( sin leer)?(?: de (.+?))?(, [^.,:;?]{1,30})?\. (.+?)( Esos son los más recientes\.)?( Una de sus cuentas de correo no respondió\.)?$/su, (m) => `You have ${m[3] ? (m[2] ? 'more than ' : '') + m[3] : 'one'}${m[4] ? ' unread' : ''} ${m[3] ? 'emails' : 'email'}${m[5] ? ` from ${own(m[5])}` : ''}${m[6] || ''}. ${own(m[7])}${m[8] ? ' Those are the most recent.' : ''}${m[9] ? ' One of your mail accounts did not respond.' : ''}`],
   [/^Encontré (\d+)(\. Los más recientes son)?: (.+)\. ¿Cuál (abro|leo)(, [^.,:;?]{1,30})?\?$/su, (m) => `I found ${m[1]}${m[2] ? '. The most recent are' : ''}: ${m[3].split('; ').map((x) => x.replace(/^(primero|segundo|tercero), (.+)$/su, (_, o, n) => `${{ primero: 'first', segundo: 'second', tercero: 'third' }[o]}, ${own(n)}`)).join('; ')}. Which one shall I ${m[4] === 'abro' ? 'open' : 'read'}${m[5] || ''}?`],
   [/^Leí solo una parte, porque es largo\. (.+)$/su, (m) => 'I read only part of it, as it is long. ' + own(m[1], true)],
 ];

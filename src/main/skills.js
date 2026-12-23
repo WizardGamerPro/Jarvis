@@ -1,4 +1,5 @@
 'use strict';
+const complementos = require('./complementos');
 // Acciones que Gemini puede elegir. Todo lo que devuelve se valida aquí antes de tocar el PC.
 const S = (description, e) => ({ type: 'STRING', description, ...(e ? { enum: e } : {}) });
 const N = (description) => ({ type: 'NUMBER', description });
@@ -33,7 +34,7 @@ const DECLARATIONS = [
   fn('correo', 'Busca y lee los correos recibidos del usuario (solo lectura, no envía).', {
     cual: S('ultimo: el más reciente; antiguo: el más viejo; mismo: el que acabas de decir; otro: el que sigue; lista: varios o cuántos', ['ultimo', 'antiguo', 'mismo', 'otro', 'lista']),
     leer: { type: 'BOOLEAN', description: 'true si quiere saber de qué trata o qué dice UN correo; false si pregunta cuáles o cuántos tiene' },
-    de: S('Nombre del remitente, solo si lo menciona'), buscar: S('Una o dos palabras del tema, solo si lo menciona: "matrícula"'),
+    de: S('Nombre del remitente, o de una de sus propias cuentas de correo ("correos de la cuenta del trabajo"), solo si lo menciona'), buscar: S('Una o dos palabras del tema, solo si lo menciona: "matrícula"'),
     sin_leer: { type: 'BOOLEAN', description: 'true si pregunta por correos nuevos o sin leer' }, desde: S('AAAA-MM-DD, solo si menciona fecha'), hasta: S('AAAA-MM-DD, incluido'),
   }),
   fn('panel', 'Panel de lectura con el texto de tu última respuesta larga.', { accion: S('mostrar: poner por escrito tu última respuesta; todo: leer en voz alta el texto entero; resto: leer lo que faltó; cerrar', ['mostrar', 'todo', 'resto', 'cerrar']) }, ['accion']),
@@ -128,6 +129,7 @@ const MAP = {
   energia: (x) => { const v = { apagar: 'apaga', reiniciar: 'reinicia', suspender: 'suspende', cerrar_sesion: 'cerrar_sesion' }[x.accion]; return v ? { a: 'energia', v } : x.accion === 'bloquear' ? { a: 'bloquear' } : null; },
   aspecto: (x) => { const e = oneOf(x.estilo, ['cristal', 'cristalOscuro', 'negro', 'ironman', 'holograma']), f = oneOf(x.forma, ['notch', 'isla', 'gota', 'orbe', 'linea']); const n = oneOf(x.centro, ['holograma', 'reactor']); return [e && { a: 'estilo', v: e }, f && { a: 'forma', v: f }, n && { a: 'nucleo', v: n }].filter(Boolean); },
 };
+for (const c of complementos) { DECLARATIONS.push(...(c.herramientas?.({ fn, S, N }) || [])); Object.assign(MAP, c.actos?.({ str, oneOf })); }
 /** Convierte las llamadas del modelo en acciones válidas; lo desconocido o mal formado se descarta. */
 function toActs(calls, now = Date.now()) {
   const propia = (c) => /^propia_[a-z0-9]{1,12}$/.test(c.name) && { a: 'propia', id: c.name.slice(7), v: str(c.args?.texto, 500) }; // las que añadió el usuario
