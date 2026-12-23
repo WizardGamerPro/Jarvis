@@ -183,7 +183,7 @@ function applyConfig(c) {
   const first = !cfg; cfg = c;
   document.body.className = `f-${c.forma} s-${c.estilo}`;
   document.body.style.setProperty('--accent', c.acento);
-  if (mic.deviceId !== c.microfono) { mic.deviceId = c.microfono; if (!mic.on) mic.release(); }
+  if (mic.deviceId !== c.microfono) { mic.deviceId = c.microfono; if (!mic.on) { mic.release(); if (mic.clase) mic.ensure().catch(() => mic.reintenta()); } }
   if (mic.vigila !== !!c.palabra || (c.palabra && !mic.open)) mic.vigilar(!!c.palabra);
   voice.config(c);
   for (const [a, x] of [['agente', 'Hablar con Jarvis'], ['dictado', 'Dictar'], ['circulo', 'Rodear algo en la pantalla']]) document.querySelector(`[data-a="${a}"]`).title = `${x} (${c.teclas[a]})`;
@@ -191,7 +191,7 @@ function applyConfig(c) {
   render(); visibility();
   if (first) { for (const s of Object.values(S)) s.snap(); if (S.att.to) S.b.x = -10; }
 }
-function visibility() { const off = hidden || (cfg.ocultarEnReposo && view.phase === 'idle' && !timer); document.body.style.transition = 'opacity .35s'; document.body.style.opacity = off ? 0 : 1; }
+function visibility() { const off = hidden || (cfg.ocultarEnReposo && view.phase === 'idle' && !timer && !mic.clase); document.body.style.transition = 'opacity .35s'; document.body.style.opacity = off ? 0 : 1; }
 api.on('config', applyConfig);
 api.on('ready', (v) => { ready = v; tickClock(); });
 api.on('view', (v) => {
@@ -208,6 +208,8 @@ api.on('fondo', (b) => voice.bed(b).catch((e) => api.send('log', 'música de fon
 api.on('stopAudio', () => voice.stop());
 api.on('sound', (k) => voice.sound(k, cfg.estilo === 'ironman').catch(() => {}));
 api.on('mic', (a) => { if (a === 'start') mic.start(); else if (a === 'stop') mic.stop(); else if (a === 'warm') mic.warm(); else mic.cool(); });
+const enClase = (v) => { mic.graba(!!v); document.documentElement.classList.toggle('clase', !!v); if (cfg) visibility(); };
+api.on('clase', enClase);
 api.on('timer', (t) => { timer = t; tickClock(); if (cfg) { layout(); visibility(); } });
 api.on('hide', (ms) => { hidden = true; visibility(); setTimeout(() => { hidden = false; visibility(); }, ms); });
 api.on('areaChanged', () => { captureOff(); if (cfg && view.phase !== 'idle') captureOn(); });
@@ -237,6 +239,6 @@ main.addEventListener('click', (e) => {
 
 const fit = () => { glass.resize(W, H, devicePixelRatio); wake(); };
 glass.onRestore = wake;
-api.invoke('init').then((d) => { ready = d.ready; timer = d.timer; applyConfig(d.config); glass.resize(W, H, devicePixelRatio); tickClock(); addEventListener('resize', fit); wake(); api.send('log', 'notch listo'); });
+api.invoke('init').then((d) => { ready = d.ready; timer = d.timer; applyConfig(d.config); enClase(d.clase); glass.resize(W, H, devicePixelRatio); tickClock(); addEventListener('resize', fit); wake(); api.send('log', 'notch listo'); });
 // Solo para las pruebas automáticas
 window.__notch = { S, soft, get view() { return view; }, get stream() { return !!stream; }, mic, voice, setHover };

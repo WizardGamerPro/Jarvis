@@ -12,6 +12,7 @@ const files = require('./files'), rutinas = require('./rutinas'), crear = requir
 const skills = require('./skills');
 const funciones = require('./funciones');
 const piloto = require('./piloto');
+const informes = require('./informe'), { Clase, APUNTES, PARTE, trozos } = require('./clase');
 const typer = require('./typer'), { wav } = require('./online');
 const { coincide } = require('./accounts'), T = require('./text');
 const ESTUDIO = 'Hágame preguntas para estudiar', PREGUNTAS = 5;
@@ -20,6 +21,7 @@ const SIGUE = /^(?:(?:ya|si|bueno|listo|ok|dale|por favor|jarvis) )*(?:continua|
 
 const HIST = path.join(cfg.DATA, 'historial.json');
 const DONE = path.join(cfg.DATA, 'rutinas-dichas.json');
+const INFORMES = path.join(cfg.DATA, 'informes'), CLASE = path.join(cfg.DATA, 'clase');
 const TIMERS = path.join(cfg.DATA, 'temporizadores.json');
 const LANG = { ingles: 'inglés', espanol: 'español', frances: 'francés', aleman: 'alemán', italiano: 'italiano', portugues: 'portugués', japones: 'japonés', chino: 'chino', ruso: 'ruso', catalan: 'catalán' };
 // Lo que el modelo de lenguaje puede pedir por su cuenta. Nada destructivo.
@@ -43,6 +45,8 @@ class Assistant {
     stt.on('message', (m) => this.onStt(m));
     tts.on('message', (m) => this.onTts(m));
     llm.on('message', (m) => this.onLlm(m));
+    stt.on('started', () => { if (this.clase) stt.send({ t: 'clase', on: true }); });
+    stt.on('crash', () => this.finClase?.());
     stt.on('crash', () => { if (this.session) this.fail('El reconocimiento de voz se reinició. Inténtelo de nuevo.'); });
     tts.on('crash', () => { if (this.speech) this.endSpeech(); });
     llm.on('crash', () => { const l = [...this.asks.values()]; this.asks.clear(); for (const a of l) a.end({ text: '', error: 'El modelo se reinició' }); });
@@ -144,6 +148,7 @@ class Assistant {
     s.guard = setTimeout(() => { if (this.session === s) this.fail('La transcripción tardó demasiado.'); }, 90000);
   }
   onStt(m) {
+    if (m.t === 'clase') { if (m.text) this.clase?.anade(m.text); if (m.fin) this.finClase?.(); return; }
     if (m.t === 'error') return this.log('stt: ' + m.msg);
     const s = this.session;
     if (!s || m.id !== s.id) return;
@@ -362,6 +367,9 @@ class Assistant {
       case 'cerrar_app': { const n = await tools.closeApp(act.v); return n ? this.h(`Cerrando ${n}%.`) : !act.ia && this.useOnline ? false : this.h(`No veo ${act.v} abierto%.`); }
       case 'consultar': return this.lookUp(act, alive);
       case 'propia': return this.propia(act, alive);
+      case 'investigar': return this.investigar(act, alive);
+      case 'informe': return this.verInforme(act, alive);
+      case 'clase': return this.modoClase(act, alive);
       case 'piloto': return this.pilot(act, alive, act.state);
       case 'musica': {
         this.view('thinking', { text: act.v, sub: 'buscando en Spotify' });
@@ -506,6 +514,7 @@ class Assistant {
       if (order || full.includes('[')) { order = true; return; }
       flush(sp.push(c));
     };
+    if (this.informe?.r && Date.now() - this.online.last > 10 * 60000) this.recuerdaInforme(); // el hilo caduca, pero el informe sigue a la vista
     if (this.useOnline) this.view('thinking', { text, sub: 'pensando en línea' });
     let r = await this.tryOnline('ask', stamp + text, { onChunk, audio, facts: this.memory.prompt() });
     if (!alive()) return;
@@ -716,6 +725,94 @@ class Assistant {
     if (!alive()) return null;
     if (!l.length) return open('No encontré nada claro%, así que le abrí la búsqueda.');
     return this.speakOnline('read', `Hoy es ${new Date().toLocaleString('es-CO', { dateStyle: 'full', timeStyle: 'short' })}. Petición: ${act.pregunta || act.v}\n\nResponde con estos resultados de internet, en dos a cinco frases, comparando las fuentes, y di de qué sitio sale el dato principal (solo su nombre, sin dirección). Si son precios u otro dato que cambia, di que es orientativo y de cuándo es si se sabe. Si se contradicen o no bastan, dilo.\n<resultados>\n${l.map((x) => `[${x.site}] ${x.title}\n${x.text}`).join('\n\n')}\n</resultados>`, { max: 400, note: `(Busqué en internet) ${act.pregunta || act.v}` }, alive, () => open('No pude leer los resultados%, así que le abrí la búsqueda.'));
+  }
+  // ---------- Informes de investigación ----------
+  async investigar(act, alive) {
+    if (!this.search.hasKey) return this.h('Para investigar necesito una clave gratuita de Tavily%. Puede ponerla en Ajustes, en Agente.');
+    if (!this.useOnline) return this.h('Para investigar necesito la conversación en línea%.');
+    const SUB = { plan: 'preparando la investigación', fuentes: 'leyendo fuentes', analisis: 'armando el informe' }; let mio, r;
+    const cierra = () => { if (this.informe === mio) { this.informe = null; this.ui('informe', null); } };
+    const paso = (e) => { this.view('thinking', { text: act.v, sub: SUB[e.fase] }); const sigue = !!mio; mio = this.informe = { paso: e, sigue }; this.ui('informe', mio); };
+    try {
+      r = await informes.investiga({ tema: act.v, alive, paso, log: this.log, busca: (a, b) => this.search.find(a, b), piensa: async (t) => (await this.online.generate('informe', (this.english ? 'Escribe todos los textos en inglés.\n' : '') + t, { max: 4200 })).text });
+    } catch (e) { cierra(); if (!alive()) return null; this.log('investigar: ' + e.message); return this.h(e.kind === 'limite' ? 'Se acabó el uso gratuito por ahora%. Inténtelo en unos minutos.' : e.kind === 'clave' ? 'Tavily rechazó la clave%. Revísela en Ajustes.' : 'No pude completar la investigación%. Inténtelo de nuevo en un momento.'); }
+    if (!r) { cierra(); return null; }
+    r.id = informes.guarda(INFORMES, r); this.muestraInforme(r);
+    return r.resumen;
+  }
+  muestraInforme(r) { this.informe = { r, foco: -1 }; this.ui('informe', this.informe); this.recuerdaInforme(); }
+  recuerdaInforme() { const { r } = this.informe; this.online.note(`Investiga ${r.tema}`, informes.memoria(r)); }
+  abreInforme(id) { const r = informes.abre(INFORMES, id); if (r) this.muestraInforme(r); return r; }
+  listaInformes() { this.informe = { lista: informes.todos(INFORMES) }; this.ui('informe', this.informe); return this.informe.lista.length; }
+  enfoca(i) { if (!this.informe?.r) return; this.informe = { ...this.informe, foco: this.informe.r.bloques[i] ? i : -1 }; this.ui('informe', this.informe); }
+  async informeWord() {
+    const r = this.informe?.r; if (!r) return '';
+    try { const f = crear.guarda(this.app.getPath('documents'), 'word', r.titulo, informes.documento(r)); shell.openPath(f); return `Guardado en Documentos, carpeta Jarvis: ${path.basename(f)}`; } catch (e) { this.log('informe a Word: ' + e.message); return 'No se pudo guardar el documento.'; }
+  }
+  verInforme(act, alive) {
+    const ya = { say: this.h('Aquí lo tiene%.'), quick: true };
+    if (act.que === 'lista') return this.listaInformes() ? ya : this.h('Todavía no he hecho ningún informe%. Diga investiga y el tema.');
+    if (act.que === 'abrir') { // si no hay informe así, quizá hable de un archivo suyo
+      const id = informes.encuentra(informes.todos(INFORMES), act.v);
+      return id && this.abreInforme(id) ? ya : act.v ? this.file({ v: `informe de ${act.v}`, ia: act.ia }, alive) : this.h('Todavía no he hecho ningún informe%. Diga investiga y el tema.');
+    }
+    if (act.que === 'cerrar') { this.informe = null; this.ui('informe', null); return { say: this.h('Cerrado%.'), quick: true }; }
+    if (!this.informe?.r) return act.ia ? this.h('No hay ningún informe abierto%.') : false;
+    if (act.que === 'volver') { this.enfoca(-1); return ya; }
+    const i = informes.bloque(this.informe.r, act.v); if (i < 0) return this.h('No veo ese bloque en el informe%.');
+    this.enfoca(i); return ya;
+  }
+
+  // ---------- Modo clase: transcribe en este equipo y al terminar deja apuntes en Word ----------
+  modoClase(act, alive) {
+    if (act.que === 'terminar') return this.terminaClase(alive);
+    if (act.que === 'preguntar') return this.clase ? this.preguntaClase(act.v || this.lastText, alive) : act.ia ? this.h('No hay ninguna clase en marcha%.') : false;
+    if (this.clase) return this.h('Ya estoy transcribiendo la clase%. Diga termina la clase cuando acabe.');
+    if (!act.ok) return { say: this.h('Voy a transcribir lo que se oiga%. Avise antes a los presentes. ¿Empiezo?'), listen: true, espera: 12000, followup: (t) => { if (intents.yes(t)) return [{ ...act, ok: true }]; if (intents.parse(t)) return null; this.say(this.h('De acuerdo%. Lo cancelo.')); return 'ok'; } };
+    this.stt.ensure(); if (!this.stt.running) return this.h('El reconocimiento de voz no está disponible%.');
+    this.clase = new Clase(CLASE, { nombre: act.v || '', privado: !!act.privado }).empieza();
+    this.stt.send({ t: 'clase', on: true }); this.ui('clase', true);
+    return { say: this.h('Modo clase en marcha%. Diga termina la clase cuando acabe.'), quick: true };
+  }
+  /** Espera a que se transcriba lo último que se oyó. */
+  escurre(m) { return new Promise((r) => { const t = setTimeout(r, 90000); this.finClase = () => { clearTimeout(t); this.finClase = null; r(); }; this.stt.send({ t: 'clase', ...m }); }); }
+  async terminaClase(alive) {
+    const c = this.clase; if (!c) return this.h('No hay ninguna clase en marcha%.');
+    this.view('thinking', { sub: 'terminando de transcribir' }); this.ui('clase', null);
+    await this.escurre({}); if (this.clase !== c) return null; this.clase = null;
+    if (!c.texto.length) { c.borra(); return this.h('No alcancé a oír nada%. Revise el micrófono en Ajustes.'); }
+    let apuntes = ''; if (alive()) try { apuntes = await this.apuntes(c, alive); } catch (e) { this.log('apuntes: ' + e.message); }
+    const file = this.guardaClase(c, apuntes); if (!alive()) return null; // aunque lo interrumpan, la transcripción queda guardada
+    await shell.openPath(file);
+    return this.h(apuntes ? 'Listo%. Dejé los apuntes y la transcripción en Documentos, carpeta Jarvis, y los abrí.' : 'Guardé la transcripción en Documentos, carpeta Jarvis, pero no pude hacer los apuntes%.');
+  }
+  guardaClase(c, apuntes) { const f = crear.guarda(this.app.getPath('documents'), 'word', c.titulo, c.documento(apuntes)); c.borra(); return f; }
+  async apuntes(c, alive) {
+    const limpio = (r) => (r?.aborted || r?.error ? '' : (r?.text || '').replace(/<\/?transcripcion>/g, '').trim());
+    if (!c.privado && cfg.get().documentos !== 'local' && this.useOnline) { this.view('thinking', { sub: 'preparando los apuntes' }); return limpio(await this.tryOnline('task', APUNTES(c, c.todo.slice(0, 400000)), { max: 3000, calma: true })); }
+    const l = trozos(c.todo), partes = [], local = async (t, max) => limpio(await this.generate('task', t, { max }));
+    this.view('thinking', { sub: 'preparando los apuntes en este equipo' }); if (await this.wakeLlm(alive) || !alive()) return '';
+    if (l.length === 1) return local(APUNTES(c, l[0]), 700);
+    for (const [i, t] of l.entries()) { if (!alive()) return ''; this.view('thinking', { sub: `apuntes en este equipo, parte ${i + 1} de ${l.length}` }); partes.push(await local(PARTE(t), 260)); }
+    const todo = partes.filter(Boolean).join('\n'); if (!todo || !alive()) return '';
+    return `${await local(APUNTES(c, todo.slice(0, 6000)), 700)}\n## Punto por punto\n${todo}`; // shortcut: el resumen general sale de los primeros 6000 caracteres de notas; el detalle completo va debajo
+  }
+  /** Durante la clase responde por escrito, sin voz. */
+  async preguntaClase(q, alive) {
+    this.private = true; const c = this.clase; this.view('thinking', { text: q, sub: 'repasando la clase' });
+    await this.escurre({ ya: true }); if (!alive()) return null;
+    const reciente = /\b(?:acaba\w*|ahora|ahorita|hace un momento|dijo|dijeron)\b/.test(intents.norm(q)) && c.ultimo(4), t = reciente || c.todo;
+    if (!t) return this.h('Todavía no he oído nada de la clase%.');
+    const pide = (x) => `Petición: ${q}\n\nResponde con esta transcripción automática de una clase en curso${reciente ? ' (los últimos minutos; lo más reciente está al final)' : ''}. Puede traer palabras mal oídas, y la última frase puede ser la propia petición del usuario.\n<transcripcion>\n${x}\n</transcripcion>`;
+    let r = c.privado || cfg.get().documentos === 'local' ? null : await this.tryOnline('read', pide(t.slice(-120000)), { max: 500 });
+    if (!r && alive()) { const no = await this.wakeLlm(alive); if (no) return no; r = await this.generate('task', pide(docs.excerpt(t, q).text), { max: 260 }); }
+    if (!alive() || r?.aborted) return null; if (!r?.text?.trim()) throw new Error(r?.error || 'sin texto');
+    this.muestra(q, r.text.replace(/<\/?transcripcion>|\*\*/g, '').trim(), 'Clase en curso'); this.flash('Se lo dejé en pantalla', 2500); return 'shown';
+  }
+  /** Una clase que quedó a medias por un apagón o un cierre: se guarda su transcripción. */
+  recuperaClase() {
+    const c = Clase.recupera(CLASE); if (!c) return; if (!c.texto.length) return c.borra();
+    try { this.guardaClase(c, ''); this.announce.push(this.h('Recuperé la clase que quedó a medias%. Está en Documentos, carpeta Jarvis.')); setTimeout(() => this.flushAnnounce(), 5000); } catch (e) { this.log(`recuperar clase, ${e.message}`); }
   }
   /** Función propia del usuario: llama a su dirección web y cuenta la respuesta. Si cambia algo y así lo pidió, confirma antes. */
   async propia(act, alive) {

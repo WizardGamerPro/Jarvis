@@ -1,0 +1,78 @@
+/* --dato: color de barras y líneas, comprobado sobre la placa de cada armadura (contraste y saturación). */
+body{--dato:#2b9fd0}body[data-paleta=ultron]{--dato:#f0503c}body[data-paleta=vision]{--dato:#c08d12}body[data-paleta=guerra]{--dato:#ec5a3e}
+*{box-sizing:border-box;margin:0}
+html{color-scheme:dark}
+html,body{height:100%}
+body{display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--fondo);color:var(--texto);font:17px/1.6 Bahnschrift,"Segoe UI",sans-serif;box-shadow:inset 0 3px var(--metal)}
+header{display:flex;align-items:center;gap:6px;height:52px;padding:6px 150px 0 22px;-webkit-app-region:drag}
+button{font:inherit;font-size:15px;color:inherit;border:0;border-radius:3px;background:none;padding:6px 12px;cursor:pointer;-webkit-app-region:no-drag}
+button:hover{box-shadow:inset 0 0 0 1px var(--trazo)}
+:focus-visible{outline:2px solid var(--energia);outline-offset:2px}
+#aviso{color:var(--suave);font-size:14px}
+main{overflow:auto;padding:14px 34px 40px;outline:none;scrollbar-width:thin;scrollbar-color:var(--trazo) transparent;user-select:text}
+main>*{max-width:1180px;margin-inline:auto}
+h1{font-size:38px;line-height:1.1;font-weight:600;font-stretch:80%;text-wrap:balance;overflow-wrap:anywhere}
+h1::first-letter{text-transform:uppercase}
+.sub{color:var(--suave);font-size:15px;margin-top:4px}
+.resumen{font-size:21px;line-height:1.5;max-width:1180px;margin-top:16px}
+.resumen p{max-width:68ch}
+.bloques{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:26px}
+.bloque{background:var(--placa);border-radius:4px;padding:16px 20px 14px;display:flex;flex-direction:column;min-width:0}
+.bloque.b-cifras,.bloque.ancho{grid-column:1/-1}
+.bloque>div:first-child{display:flex;align-items:baseline;gap:10px}
+h2{font-size:19px;line-height:1.3;font-weight:600;font-stretch:85%;flex:1;overflow-wrap:anywhere}
+.unidad{color:var(--suave);font-size:14px}
+.mas{font-size:14px;color:var(--suave);padding:2px 8px}
+.valores{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:18px;margin:10px 0 4px}
+.valores b{display:block;font-size:34px;line-height:1.15;font-weight:600;font-stretch:80%;overflow-wrap:anywhere}
+.valores span{color:var(--suave);font-size:15px;line-height:1.35;display:block}
+.barras{display:grid;grid-template-columns:minmax(70px,34%) minmax(0,1fr);gap:2px 12px;margin:12px 0 6px;font-size:15px;line-height:1.25}
+.barras>*{min-height:30px;display:flex;align-items:center;min-width:0}
+.barras .n{color:var(--suave);overflow-wrap:anywhere}
+.pista{position:relative;margin-right:72px}
+.pista i{position:absolute;height:16px;background:var(--dato);border-radius:0 4px 4px 0}
+.pista i.neg{border-radius:4px 0 0 4px}
+.pista b{position:absolute;padding-left:8px;font-weight:400;white-space:nowrap}
+.pista:hover i{filter:brightness(1.18)}
+svg{display:block;width:100%;margin-top:10px;overflow:visible}
+svg text{fill:var(--suave);font-size:13px}
+svg .fin{fill:var(--texto);font-size:15px}
+svg .reja{stroke:var(--trazo);opacity:.55}
+svg .cruz{stroke:var(--suave)}
+svg .linea{fill:none;stroke:var(--dato);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+svg .area{fill:var(--dato);opacity:.1}
+svg circle{fill:var(--dato);stroke:var(--placa);stroke-width:2}
+.tabla{overflow:auto;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.35}
+th{text-align:left;color:var(--suave);font-weight:400}
+th,td{padding:7px 14px 7px 0;border-bottom:1px solid var(--trazo);vertical-align:top;overflow-wrap:anywhere}
+.bloque ul,.lectura ul{padding-left:1.1em;margin-top:8px}
+li+li{margin-top:6px}
+.pie{margin-top:auto;padding-top:10px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;font-size:14px;color:var(--suave)}
+.pie button{font-size:14px;padding:1px 4px;color:var(--suave);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--trazo)}
+details{flex-basis:100%}
+summary{cursor:pointer;width:max-content}
+.lectura{margin-top:34px;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px 48px}
+.lectura h2{font-size:23px;margin-bottom:8px}
+.lectura p{max-width:68ch}.lectura p+p{margin-top:.8em}
+.lectura section+section{margin-top:26px}
+.fuentes{margin-top:34px}
+.fuentes ol{columns:2;column-gap:48px;padding-left:1.6em;font-size:15px;line-height:1.4;margin-top:8px}
+.fuentes li{break-inside:avoid;padding-bottom:6px}.fuentes li+li{margin-top:0}
+.fuentes button{padding:0;vertical-align:top;text-align:left;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.fuentes button:hover{box-shadow:none;text-decoration:underline}
+.fuentes small{display:block;color:var(--suave);font-size:14px}
+.foco .bloque{min-height:calc(100vh - 130px);padding:26px 32px}
+.foco h2{font-size:30px}.foco .barras{font-size:19px;row-gap:12px}.foco .pista i{height:24px}.foco .valores b{font-size:60px}.foco .valores span,.foco table,.foco .bloque{font-size:19px}
+.avance{margin-top:26px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 48px}
+.avance ol{list-style:none;padding:0;margin-top:8px}
+.avance li{color:var(--suave)}.avance li.ya{color:var(--texto)}.avance li.ya::before{content:"✓ ";color:var(--energia)}
+.avance .fuente{animation:entra .4s}
+@keyframes entra{from{opacity:0}}
+.guardados{list-style:none;padding:0;margin-top:20px}
+.guardados button{width:100%;text-align:left;font-size:19px;padding:12px 14px;background:var(--placa)}
+.guardados small{display:block;color:var(--suave);font-size:15px}
+#nota{position:fixed;z-index:2;max-width:300px;background:var(--fondo);border:1px solid var(--trazo);border-radius:3px;padding:7px 11px;font-size:14px;line-height:1.35;pointer-events:none}
+#nota b{display:block;font-size:17px;font-weight:600}
+@media (max-width:860px){.bloques,.lectura,.avance{grid-template-columns:minmax(0,1fr)}.fuentes ol{columns:1}h1{font-size:30px}main{padding-inline:20px}}
+@media (prefers-reduced-motion:reduce){.avance .fuente{animation:none}}

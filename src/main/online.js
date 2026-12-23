@@ -3,7 +3,7 @@
 const fs = require('fs');
 const { agent, reader, attached, viewer, inEnglish, EDITOR } = require('../workers/persona');
 const { DECLARATIONS } = require('./skills');
-const { PROMPT } = require('./piloto');
+const { PROMPT } = require('./piloto'), { PEDIDO } = require('./informe');
 
 const MODEL = 'gemini-3.5-flash-lite';
 // En orden: si uno está saturado, sin cupo o retirado, se prueba el siguiente. El último no admite "minimal".
@@ -23,7 +23,7 @@ function wav(chunks) {
   return b.toString('base64');
 }
 class OnlineError extends Error { constructor(kind, msg) { super(msg); this.kind = kind; } }
-const SISTEMA = (kind, honor, facts, lang) => ({ ask: () => agent(honor, facts), read: () => reader(honor), attached: () => attached(honor), screen: () => viewer(honor), task: () => EDITOR, piloto: () => PROMPT }[kind]() + (lang === 'en' ? inEnglish(honor) : ''));
+const SISTEMA = (kind, honor, facts, lang) => ({ ask: () => agent(honor, facts), read: () => reader(honor), attached: () => attached(honor), screen: () => viewer(honor), task: () => EDITOR, piloto: () => PROMPT, informe: () => PEDIDO(new Date().toLocaleDateString('es-CO', { dateStyle: 'full' })) }[kind]() + (lang === 'en' ? inEnglish(honor) : ''));
 /** Esquema de Gemini (STRING, OBJECT…) al de JSON Schema que usan los proveedores compatibles con OpenAI. */
 const esquema = (s) => (Array.isArray(s) ? s.map(esquema) : s && typeof s === 'object' ? Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'type' && typeof v === 'string' ? v.toLowerCase() : esquema(v)])) : s);
 const idDe = (c) => c.id || 'call_' + c.name;
@@ -91,7 +91,7 @@ class Online {
     return this.alt && !(docs && this.hasKey) ? this.openai(kind, text, o) : this.gemini(kind, text, o);
   }
   /** Devuelve { text, calls, parts } o lanza OnlineError. Si se interrumpe, { text, aborted: true }. */
-  async gemini(kind, text, { max = 260, honor = '', audio = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, dificil = false, onChunk = () => {} } = {}) {
+  async gemini(kind, text, { max = 260, honor = '', audio = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, dificil = false, calma = kind === 'informe', onChunk = () => {} } = {}) { // calma: textos muy largos, que tardan más en empezar
     if (kind === 'ask' && Date.now() - this.last > IDLE_MS) this.reset();
     const ctl = this.ctl = new AbortController(), t0 = Date.now();
     let timer, late = false, full = '', held = '', first = 0, usado = '';
@@ -110,7 +110,7 @@ class Online {
     try {
       let r, hung = 0;
       for (const [i, model] of list.entries()) {
-        const limit = this.firstMs * (file ? 6 : image || kind === 'read' || kind === 'attached' || kind === 'piloto' ? 3 : 1), slow = new AbortController(), last = i === list.length - 1;
+        const limit = this.firstMs * (file || calma ? 6 : image || kind === 'read' || kind === 'attached' || kind === 'piloto' ? 3 : 1), slow = new AbortController(), last = i === list.length - 1;
         clearTimeout(timer);
         const tm = setTimeout(() => slow.abort(), last && !hung ? limit : limit * 0.6); // colgado: no se espera más a este modelo
         let e;
@@ -129,7 +129,7 @@ class Online {
       }
       const dec = new TextDecoder(); let buf = '', stop = ''; const calls = [], parts = [];
       for await (const part of r.body) {
-        watch(this.stallMs);
+        watch(this.stallMs * (calma ? 3 : 1));
         buf += dec.decode(part, { stream: true }).replace(/\r/g, '');
         for (let i; (i = buf.indexOf('\n\n')) >= 0;) {
           const data = buf.slice(0, i).split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join('');
@@ -152,7 +152,7 @@ class Online {
   async cierre(kind, text, o, { full, held, calls, parts, stop, first, t0, usado }) {
     if (!full.trim() && !calls.length) throw new OnlineError('vacio', `Sin respuesta (${stop || 'vacía'}).`);
     if (!stop) throw new OnlineError('red', 'La conexión se cortó.');
-    if ((kind === 'task' || kind === 'piloto') && stop !== 'STOP') throw new OnlineError('vacio', `Texto incompleto (${stop}).`); // nunca pegar un texto a medias
+    if (['task', 'piloto', 'informe'].includes(kind) && stop !== 'STOP') throw new OnlineError('vacio', `Texto incompleto (${stop}).`); // nunca pegar un texto a medias
     if (kind === 'ask' && !calls.length && !o.force && held && full.length < 200 && PROMISE.test(full) && !TELLING.test(full)) {
       this.log('en línea: anunció una acción sin hacerla; se le exige');
       return await this.generate(kind, text, { max: o.max, honor: o.honor, audio: o.audio, facts: o.facts, lang: o.lang, onChunk: o.onChunk, force: true });

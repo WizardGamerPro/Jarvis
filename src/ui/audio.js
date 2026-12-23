@@ -2,7 +2,7 @@
 const api = window.jarvis;
 
 export class Mic {
-  constructor() { this.on = false; this.vigila = false; this.open = null; this.deviceId = ''; this.samples = null; }
+  constructor() { this.on = false; this.vigila = false; this.clase = false; this.open = null; this.deviceId = ''; this.samples = null; }
   async ensure() {
     clearTimeout(this.closer);
     if (this.open) return this.open;
@@ -22,7 +22,7 @@ export class Mic {
     const src = this.ctx.createMediaStreamSource(stream);
     this.an = this.ctx.createAnalyser(); this.an.fftSize = 512; this.an.smoothingTimeConstant = 0.6; src.connect(this.an);
     const node = new AudioWorkletNode(this.ctx, 'mic', { numberOfOutputs: 0 }); src.connect(node);
-    node.port.onmessage = (e) => { if (this.on) api.send('audio', e.data); else if (this.vigila) api.send('palabra', e.data); };
+    node.port.onmessage = (e) => { if (this.clase) api.send('audioClase', e.data); if (this.on) api.send('audio', e.data); else if (this.vigila) api.send('palabra', e.data); };
     stream.getAudioTracks()[0].onended = () => { this.open = null; if (this.on) { this.on = false; api.send('micError', 'El micrófono se desconectó.'); } this.reintenta(); };
     await this.ctx.resume();
   }
@@ -37,10 +37,12 @@ export class Mic {
   }
   stop() { this.on = false; this.cool(); }
   warm() { this.ensure().catch(() => {}); }
-  cool() { clearTimeout(this.closer); this.closer = setTimeout(() => { if (!this.on && !this.vigila) this.release(); }, 12000); }
+  cool() { clearTimeout(this.closer); this.closer = setTimeout(() => { if (!this.on && !this.vigila && !this.clase) this.release(); }, 12000); }
   /** Espera de «Jarvis»: el micrófono sigue abierto aunque no haya conversación. */
   vigilar(si) { this.vigila = si; if (si) this.ensure().catch(() => this.reintenta()); else this.cool(); }
-  reintenta() { clearTimeout(this.otra); if (this.vigila) this.otra = setTimeout(() => this.vigila && !this.open && this.ensure().catch(() => this.reintenta()), 5000); }
+  /** Modo clase: el micrófono queda abierto y además se transcribe todo. */
+  graba(si) { if (si === this.clase) return; this.clase = si; if (si) this.ensure().catch(() => { api.send('claseError'); this.reintenta(); }); else this.cool(); }
+  reintenta() { clearTimeout(this.otra); if (this.vigila || this.clase) this.otra = setTimeout(() => (this.vigila || this.clase) && !this.open && this.ensure().catch(() => this.reintenta()), 5000); }
 }
 
 function impulse(ctx, secs, decay) {

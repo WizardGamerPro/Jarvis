@@ -122,6 +122,7 @@ const E = 'En su equipo', DATOS = [
   ['La palabra “Jarvis”', [E], [E]], ['Órdenes claras y dictado', [E], [E]],
   ['Lo que conversa', [E], ['Google recibe el texto', 1]], ['Su voz', [E], ['En su equipo, salvo una frase que no se entienda bien: Google recibe ese audio. Se puede apagar', 1]],
   ['Los documentos que le pide leer', [E], ['Google recibe el texto, salvo que diga “en privado”', 1]], ['Correo y calendario', [E + ', además de su propio proveedor'], ['Lo que encuentra nunca va a Google; su pregunta sí puede ir', 1]],
+  ['Una clase transcrita', [E], ['El audio no sale ni se guarda; Google recibe el texto para los apuntes, salvo que diga “en privado”', 1]],
   ['Su pantalla y el piloto', ['No funcionan en este modo'], ['Google recibe la imagen de la ventana mientras lo usa. Nunca si hay un campo de contraseña a la vista', 1]], ['Sus claves', [E + ', cifradas'], [E + ', cifradas']],
 ];
 const mb = $$('#modo button'); mb.forEach((b) => { b.onclick = () => { mb.forEach((x) => { x.ariaPressed = String(x === b); }); $('datos').replaceChildren(...DATOS.map(([q, lo, au]) => { const [t, sale] = b.dataset.m === 'local' ? lo : au, f = el('tr'), h = el('th', '', q); h.scope = 'row'; f.append(h, el('td', sale ? 'sale' : '', t)); return f; })); }; }); mb[0].click();

@@ -23,6 +23,8 @@ Dele órdenes, cambie de armadura y recorra un encargo del piloto, sin instalar 
 | “Abre el PDF de anatomía que descargué ayer” | Lo busca por nombre, tipo y fecha, y lo abre |
 | “Crea un Word sobre la fotosíntesis” | Lo redacta con títulos y secciones, lo guarda y lo abre |
 | “Hazme un examen del PDF de anatomía” | Le hace cinco preguntas, corrige y le dice qué repasar |
+| “Investiga el mercado del café” | Lee varias fuentes y abre un tablero con gráficas, análisis y enlaces |
+| “Modo clase de anatomía” | Transcribe la clase y al final deja un Word con resumen y tareas |
 | “¿Qué tengo mañana?” | Lee sus calendarios, sin cambiar nada |
 | “¿Qué significa este error?” | Mira la pantalla en ese momento y se lo explica |
 | “Descarga este mod con sus librerías” | Hace un plan, investiga, descarga y copia, pidiendo permiso |
@@ -58,6 +60,12 @@ Dele órdenes, cambie de armadura y recorra un encargo del piloto, sin instalar 
 </table>
 
 El holograma es la marca de Jarvis: gira despacio en reposo, late con la voz y cambia de color con cada armadura. Los anillos que lo rodean son instrumentos: procesador, memoria, disco, batería y segundos. Al pulsarlo, Jarvis escucha.
+
+## Investiga y le deja el informe
+
+<img src="docs/img/informe.webp" alt="Tablero de un informe con cifras clave, una gráfica de línea y una de barras, hecho con datos inventados">
+
+Hace cuatro búsquedas, compara las fuentes y arma el tablero. Si una cifra no aparece en la fuente que cita, la descarta. Después puede decir “agranda las ventas”, preguntar por los datos o pedir “abre el informe de anoche”. Los datos de la imagen son inventados.
 
 ## Lo largo se lo deja escrito
 
@@ -104,6 +112,7 @@ De fábrica, Jarvis conversa sin internet. Si usted activa Gemini:
 | Lo que conversa | Google recibe el texto |
 | Una frase que no se entienda bien | Google recibe ese audio; se puede apagar |
 | Los documentos que le pide leer | Google recibe el texto, salvo que diga “en privado” |
+| Una clase transcrita | El audio no sale ni se guarda; Google recibe el texto para los apuntes, salvo que diga “en privado” |
 | Lo que encuentra en su correo y sus calendarios | Nunca va a Google |
 | La ventana que maneja el piloto | Google recibe la imagen, nunca con una contraseña a la vista |
 

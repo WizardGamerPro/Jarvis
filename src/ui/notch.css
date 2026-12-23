@@ -29,6 +29,8 @@ body { font: 500 14px/1.36 "Segoe UI Variable Text", "Segoe UI", system-ui, sans
 
 #idle { inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; }
 #dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+/* Rojo fijo: el modo clase está transcribiendo. */
+.clase #dot { background: #ff3b30; box-shadow: 0 0 8px #ff3b30; }
 #dot.load { animation: pulse 1s ease-in-out infinite alternate; }
 @keyframes pulse { from { opacity: .25; } }
 #timer:empty { display: none; }

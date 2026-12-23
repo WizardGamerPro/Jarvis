@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, session, protocol, desktopCapturer, nativeImage, shell, safeStorage, net, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, session, protocol, desktopCapturer, nativeImage, shell, safeStorage, net, dialog, powerSaveBlocker } = require('electron');
 const fs = require('fs');
 const files = require('./files');
 const path = require('path');
@@ -42,11 +42,11 @@ const { Online, MODEL: ONLINE_MODEL } = require('./online');
 const funciones = require('./funciones'), { DECLARATIONS } = require('./skills');
 
 const BASE_W = 760, BASE_H = 340;
-let memory, accounts, search, fish, disk, secretos, warned = 0, notch, hoja, ajustes, central, circulo, escribir, tray, jarvis, online, quitting = false;
+let memory, accounts, search, fish, disk, secretos, warned = 0, notch, hoja, informe, despierto = 0, ajustes, central, circulo, escribir, tray, jarvis, online, quitting = false;
 const stt = new Worker('voz-a-texto', 'stt.js'), tts = new Worker('voz', 'tts.js'), llm = new Worker('cerebro', 'llm.mjs'), palabra = new Worker('palabra', 'palabra.js');
 const hotkeys = new Hotkeys(win32); hotkeys.teclas({ agente: cfg.get().atajoAgente, dictado: cfg.get().atajoDictado });
 
-const ui = (ch, data) => { if (ch === 'hoja') return openSheet(data); if (ch === 'config' && hoja) hoja.webContents.send('ui:config', data); if (notch && !notch.isDestroyed()) notch.webContents.send('ui:' + ch, data); if (ch === 'history') toSettings('history'); if (DE_CENTRAL.has(ch)) toCentral(ch, data); };
+const ui = (ch, data) => { if (ch === 'hoja') return openSheet(data); if (ch === 'informe') return openReport(data); if (ch === 'clase') enClase(data); if (ch === 'config' && informe) informe.webContents.send('ui:config', data); if (ch === 'config' && hoja) hoja.webContents.send('ui:config', data); if (notch && !notch.isDestroyed()) notch.webContents.send('ui:' + ch, data); if (ch === 'history') toSettings('history'); if (DE_CENTRAL.has(ch)) toCentral(ch, data); };
 const DE_CENTRAL = new Set(['view', 'partial', 'speech', 'paso', 'history', 'config', 'ready']), toCentral = (ch, data) => { if (central && !central.isDestroyed()) central.webContents.send('ui:' + ch, data); };
 const toSettings = (ch, data) => { if (ajustes && !ajustes.isDestroyed()) ajustes.webContents.send('ui:' + ch, data); };
 const status = () => ({ propias: { cerebro: !!secretos.get('cerebro'), funciones: cfg.get().funciones.filter((f) => secretos.get('f_' + f.id)).map((f) => f.id) }, search: { hasKey: search.hasKey, error: search.error }, accounts: accounts.status, memory: memory.items, fish: { hasKey: fish.hasKey, error: fish.error }, online: { hasKey: online.hasKey, error: online.error, model: ONLINE_MODEL }, ...Object.fromEntries(Object.entries({ stt, tts, llm }).map(([k, w]) => [k, { ready: w.ready, error: w.error, resting: !w.proc && !w.error }])) });
@@ -203,6 +203,27 @@ function openSheet(d) {
   win.loadURL('app://hoja/hoja.html');
 }
 
+// ---------- Informes de investigación ----------
+/** d: { paso, sigue } | { r, foco } | { lista }; null cierra. El avance no reabre una ventana que el usuario cerró. */
+function openReport(d) {
+  if (informe) { if (!d) { informe.destroy(); informe = null; } else { informe.webContents.send('ui:informe', d); if (!d.sigue) { if (informe.isMinimized()) informe.restore(); informe.showInactive(); informe.moveTop(); } } return; }
+  if (!d || d.sigue) return;
+  const a = display().workArea, w = Math.min(1180, a.width - 60), h = Math.min(820, a.height - 60);
+  const win = informe = new BrowserWindow({
+    x: a.x + Math.round((a.width - w) / 2), y: a.y + Math.round((a.height - h) / 2), width: w, height: h, minWidth: 460, minHeight: 420, show: false, title: 'Informe de Jarvis', backgroundColor: '#061420', icon: path.join(ROOT, 'assets', 'jarvis.ico'),
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 46 }, autoHideMenuBar: true,
+    webPreferences: { preload: path.join(ROOT, 'src', 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false },
+  });
+  win.on('closed', () => { if (informe === win) informe = null; });
+  if (TEST) win.webContents.on('console-message', (e) => log('[informe] ' + e.message));
+  win.loadURL('app://informe/informe.html');
+}
+// ---------- Modo clase ----------
+/** Mientras transcribe, el equipo no se suspende y el menú ofrece terminar. */
+function enClase(v) {
+  if (v && !despierto) despierto = powerSaveBlocker.start('prevent-app-suspension') + 1; else if (!v && despierto) { powerSaveBlocker.stop(despierto - 1); despierto = 0; }
+  refreshTray(v);
+}
 // ---------- Ventana principal ----------
 function openCentral(paleta) {
   if (typeof paleta === 'string' && paleta) applyConfig({ paleta });
@@ -266,7 +287,7 @@ function warmVoice() {
 }
 
 // ---------- Bandeja ----------
-function refreshTray() {
+function refreshTray(clase = jarvis?.clase) {
   if (!tray) return;
   const c = cfg.get(), k = etiquetas(c);
   const radio = (key, list) => list.map(([v, label]) => ({ label, type: 'radio', checked: c[key] === v, click: () => applyConfig({ [key]: v }) }));
@@ -276,6 +297,8 @@ function refreshTray() {
     { label: 'Dictar', sublabel: k.dictado, click: () => jarvis.tap('dictado') },
     { label: 'Escribir o adjuntar archivos…', click: openWriter },
     { label: 'Analizar discos', click: () => disk.start() },
+    { label: 'Mis informes', click: () => { jarvis.interrupt(); jarvis.process('mis informes'); } },
+    { label: clase ? 'Terminar la clase' : 'Modo clase', click: () => { jarvis.interrupt(); jarvis.process(jarvis.clase ? 'termina la clase' : 'modo clase'); } },
     { label: 'Rodear en pantalla', sublabel: k.circulo, click: startCircle },
     { type: 'separator' },
     { label: `Volumen de la voz: ${Math.round(c.volumenVoz * 100)} %`, submenu: [100, 80, 60, 40, 20].map((v) => ({ label: v + ' %', click: () => applyConfig({ volumenVoz: v / 100 }) })) },
@@ -325,6 +348,8 @@ function demo() {
 
 function wireIpc() {
   on('audio', (samples) => { if (jarvis.session) stt.send({ t: 'audio', samples }); });
+  on('audioClase', (samples) => { if (jarvis.clase && jarvis.phase !== 'speaking') { stt.lastUse = Date.now(); stt.send({ t: 'audioClase', samples }); } }); // sin la voz de Jarvis
+  on('claseError', () => { if (jarvis.clase) jarvis.fail('No pude abrir el micrófono para la clase. Lo sigo intentando.'); });
   // Micrófono en espera de «Jarvis»: al oírla, lo que sigue ya va a la transcripción.
   on('atajoPausa', (v) => { hotkeys.pausa = !!v; hotkeys.state = 'dead'; }); // mientras se graba un atajo nuevo no salta el viejo
   on('palabra', (samples) => {
@@ -350,12 +375,16 @@ function wireIpc() {
   on('hojaAlto', (n) => { if (!hoja || !(n > 0)) return; const b = hoja.getBounds(), a = screen.getDisplayMatching(b).workArea, h = Math.round(Math.min(Math.max(n, 220), a.height * 0.72)); if (h > b.height) hoja.setBounds({ ...b, y: Math.min(b.y, a.y + a.height - h - 16), height: h }); });
   on('hojaLeer', () => { jarvis.interrupt(); jarvis.process('léelo completo'); });
   handle('hojaCopiar', () => require('./clip').writeText((jarvis.hoja?.frases || []).map((f, i) => (i ? (f.p ? '\n\n' : ' ') : '') + f.t).join('')));
+  handle('informe', () => ({ informe: jarvis.informe, paleta: cfg.get().paleta })); on('informeListo', () => { if (informe && !informe.isVisible()) informe.showInactive(); });
+  on('informeFuente', (n) => { const u = jarvis.informe?.r?.fuentes[n]?.url; if (/^https?:\/\//i.test(u || '')) shell.openExternal(u); });
+  on('informeFoco', (n) => jarvis.enfoca(Number.isInteger(n) ? n : -1)); on('informeAbre', (id) => jarvis.abreInforme(String(id))); on('informeLista', () => jarvis.listaInformes());
+  handle('informeWord', () => jarvis.informeWord());
   handle('version', () => versionDe()); handle('versionBusca', buscaVersion); handle('versionPone', ponVersion);
   handle('writeSend', sendWritten); on('writeClose', closeWriter); on('writeReady', () => { if (escribir) { escribir.show(); escribir.focus(); } });
   on('writeSize', (h) => { if (escribir && h > 0) escribir.setContentSize(560, Math.min(420, Math.round(h))); });
   handle('diskState', () => disk.view()); handle('diskTrash', (ids) => disk.trash(ids));
   on('diskStart', () => disk.start()); on('diskReveal', (id) => disk.reveal(id)); on('diskBin', () => disk.bin()); on('diskClean', () => disk.cleaner());
-  handle('init', () => ({ config: vista(cfg.get()), ready: allReady(), timer: jarvis.timers.slice().sort((a, b) => a.at - b.at)[0] || null }));
+  handle('init', () => ({ config: vista(cfg.get()), ready: allReady(), clase: !!jarvis.clase, timer: jarvis.timers.slice().sort((a, b) => a.at - b.at)[0] || null }));
   handle('screenSource', async () => {
     const b = notch.getBounds(), d = screen.getDisplayMatching(b);
     const list = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
@@ -489,8 +518,8 @@ app.whenReady().then(() => {
   if (cfg.get().ubicacionAuto) setTimeout(() => tools.here(log), 12000); // así la primera pregunta no espera
   setTimeout(() => tools.refreshApps().then((n) => { log(`aplicaciones: ${n}`); toSettings('apps', n); }).catch((e) => log('aplicaciones: ' + e.message)), tools.appCount() ? 20000 : 1500);
   if (cfg.get().bienvenida && !TEST) openSettings();
-  log('Jarvis iniciado');
+  log('Jarvis iniciado'); jarvis.recuperaClase();
   notch.webContents.once('did-finish-load', () => setTimeout(() => { if (!actualiza.confirma()) return; log('actualizado a ' + actualiza.version); if (!TEST) tray.displayBalloon({ title: 'Jarvis está al día', content: `Ya tiene la versión ${actualiza.version}.` }); }, 1500));
   if (!TEST) { setTimeout(vigilaVersion, 45000); setInterval(vigilaVersion, 12 * 3600000); }
-  if (TEST) require(path.resolve(TEST))({ secretos, search, app, jarvis, disk, fish, memory, accounts, online, startCircle, openWriter, get escribir() { return escribir; }, capture, get hoja() { return hoja; }, get circulo() { return circulo; }, stt, tts, llm, cfg, applyConfig, openSettings, log, hotkeys, demo, quit, get notch() { return notch; }, get ajustes() { return ajustes; }, openCentral, ventana, get central() { return central; } });
+  if (TEST) require(path.resolve(TEST))({ secretos, search, app, jarvis, disk, fish, memory, accounts, online, startCircle, openWriter, get escribir() { return escribir; }, capture, get hoja() { return hoja; }, get informe() { return informe; }, get circulo() { return circulo; }, stt, tts, llm, cfg, applyConfig, openSettings, log, hotkeys, demo, quit, get notch() { return notch; }, get ajustes() { return ajustes; }, openCentral, ventana, get central() { return central; } });
 });

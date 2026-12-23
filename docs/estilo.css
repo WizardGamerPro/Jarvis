@@ -39,6 +39,7 @@ input[type=checkbox]{width:17px;height:17px;accent-color:var(--energia)}
 #vivo{min-height:3.2em;max-width:44ch;margin:4px auto 0;color:var(--suave)}
 /* Comparador */
 .compara{--x:50%;position:relative;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px var(--trazo);touch-action:pan-y}
+.captura{display:block;width:100%;height:auto;border-radius:4px;margin-bottom:22px}
 .compara img{display:block;width:100%;height:auto}
 #izq{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--x)) 0 0)}
 .compara i{position:absolute;inset:0 auto 0 var(--x);width:3px;margin-left:-1.5px;background:var(--metal);pointer-events:none}

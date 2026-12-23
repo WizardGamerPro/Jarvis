@@ -22,7 +22,7 @@ async function init() {
       tokens: path.join(d, 'tokens.txt'), numThreads: Math.max(2, Math.min(6, os.cpus().length >> 1)), provider: 'cpu', modelType: 'nemo_transducer',
     },
   });
-  vad = new sherpa.Vad({ sileroVad: { model: path.join(M, 'silero_vad.onnx'), threshold: 0.45, minSilenceDuration: 0.2, minSpeechDuration: 0.12, windowSize: WIN, maxSpeechDuration: 60 }, sampleRate: SR, numThreads: 1, provider: 'cpu' }, 70);
+  vad = nuevoVad();
   await decode(new Float32Array(SR)); // calentamiento
   inited = true;
   send({ t: 'ready' });
@@ -57,9 +57,18 @@ async function decode(samples, rec_ = rec) {
 }
 const join = (chunks) => { let n = 0; for (const c of chunks) n += c.length; const o = new Float32Array(n); n = 0; for (const c of chunks) { o.set(c, n); n += c.length; } return o; };
 
+const nuevoVad = () => new sherpa.Vad({ sileroVad: { model: path.join(M, 'silero_vad.onnx'), threshold: 0.45, minSilenceDuration: 0.2, minSpeechDuration: 0.12, windowSize: WIN, maxSpeechDuration: 60 }, sampleRate: SR, numThreads: 1, provider: 'cpu' }, 70);
+/** Modo clase: escucha aparte, con su propio detector de voz, para que hablar con Jarvis no la corte. */
+let clase = null;
+function escucha(m) {
+  if (m.on) { clase ||= { mode: 'clase', lang: 'es', silence: 0.9, maxSeg: 20, vad: nuevoVad(), pre: [], seg: null, quiet: 0, rest: new Float32Array(0), seq: 0 }; return; }
+  if (clase) finalize(clase); if (!m.ya) clase = null;
+  chain = chain.then(() => send({ t: 'clase', fin: true }));
+}
+
 function start(m) {
   vad.reset();
-  s = { id: m.id, mode: m.mode, lang: m.lang, silence: m.silence, maxSeg: m.maxSeg || 14, pre: [], seg: null, quiet: 0, rest: new Float32Array(0), lastPartial: 0, partialBusy: false, seq: 0, any: false };
+  s = { vad, id: m.id, mode: m.mode, lang: m.lang, silence: m.silence, maxSeg: m.maxSeg || 14, pre: [], seg: null, quiet: 0, rest: new Float32Array(0), lastPartial: 0, partialBusy: false, seq: 0, any: false };
 }
 function finalize(ses) {
   if (!ses.seg) return;
@@ -70,7 +79,7 @@ function finalize(ses) {
     let text = '', duda = false;
     try { if (!ses.dead) text = await transcribe(samples, ses); duda = ses.mode === 'agente' && !!text && !intents.parse(text); } catch (e) { send({ t: 'error', msg: e.message }); }
     pending--;
-    if (!ses.dead) send({ t: 'final', id: ses.id, seq, text, ...(duda ? { samples } : {}) }); // si no es una orden clara, quien interpreta podrá oírla
+    if (ses.mode === 'clase') { if (text) send({ t: 'clase', text }); } else if (!ses.dead) send({ t: 'final', id: ses.id, seq, text, ...(duda ? { samples } : {}) }); // si no es una orden clara, quien interpreta podrá oírla
   });
 }
 function partial(ses) {
@@ -86,8 +95,9 @@ function partial(ses) {
     } catch { /* un parcial fallido no importa */ } finally { ses.partialBusy = false; }
   });
 }
-function audio(chunk) {
+function audio(chunk, s) {
   if (!s) return;
+  const { vad } = s, di = (on) => { if (s.mode !== 'clase') send({ t: 'speech', id: s.id, on }); };
   const all = new Float32Array(s.rest.length + chunk.length); all.set(s.rest); all.set(chunk, s.rest.length);
   let i = 0;
   for (; i + WIN <= all.length; i += WIN) {
@@ -97,16 +107,16 @@ function audio(chunk) {
     while (!vad.isEmpty()) vad.pop();
     if (!s.seg) {
       s.pre.push(w); if (s.pre.length > 16) s.pre.shift(); // ~0,5 s previos para no cortar la primera sílaba
-      if (on) { s.seg = s.pre; s.pre = []; s.quiet = 0; s.lastPartial = Date.now(); send({ t: 'speech', id: s.id, on: true }); }
+      if (on) { s.seg = s.pre; s.pre = []; s.quiet = 0; s.lastPartial = Date.now(); di(true); }
       continue;
     }
     s.seg.push(w);
     s.quiet = on ? 0 : s.quiet + WIN / SR;
     const len = (s.seg.length * WIN) / SR;
-    if (s.quiet + 0.2 >= s.silence || (len > s.maxSeg * 0.7 && s.quiet > 0.05) || len > s.maxSeg) { finalize(s); send({ t: 'speech', id: s.id, on: false }); }
+    if (s.quiet + 0.2 >= s.silence || (len > s.maxSeg * 0.7 && s.quiet > 0.05) || len > s.maxSeg) { finalize(s); di(false); }
   }
   s.rest = all.slice(i);
-  if (s.seg && !s.partialBusy && !pending && Date.now() - s.lastPartial > (s.gap || 800)) partial(s);
+  if (s.mode !== 'clase' && s.seg && !s.partialBusy && !pending && Date.now() - s.lastPartial > (s.gap || 800)) partial(s);
 }
 function stop() {
   if (!s) return;
@@ -119,7 +129,7 @@ let current = null;
 port.on('message', ({ data: m }) => { if (inited) handle(m); else waiting.push(m); });
 function handle(m) {
   try {
-    if (m.t === 'start') { if (s) s.dead = true; if (current) current.dead = true; start(m); } else if (m.t === 'audio') audio(m.samples);
+    if (m.t === 'start') { if (s) s.dead = true; if (current) current.dead = true; start(m); } else if (m.t === 'audio') audio(m.samples, s); else if (m.t === 'clase') escucha(m); else if (m.t === 'audioClase') audio(m.samples, clase);
     else if (m.t === 'stop') stop();
     else if (m.t === 'cancel') { if (s) s.dead = true; if (current) current.dead = true; s = null; }
   } catch (e) { send({ t: 'error', msg: e.message }); }
