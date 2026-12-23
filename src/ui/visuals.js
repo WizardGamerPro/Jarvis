@@ -102,8 +102,8 @@ function reactor(g, w, h, s) {
 const rnd = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 const DOTS = Array.from({ length: 110 }, (_, i) => { const y = 1 - (2 * i + 1) / 110, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
 const RINGS = Array.from({ length: 9 }, (_, i) => ({ tx: rnd(i + 1) * TAU, tz: rnd(i + 20) * TAU, v: (0.35 + rnd(i + 40) * 0.8) * (i % 2 ? 1 : -1), r: 0.62 + 0.38 * rnd(i + 60) }));
-function holograma(g, w, h, s) {
-  const bad = s.phase === 'error', c = bad ? [255, 80, 60] : [255, 138, 30], hot = bad ? [255, 170, 150] : [255, 214, 130];
+export function holograma(g, w, h, s) { // s.holo: color de la armadura; sin él, el naranja de siempre
+  const bad = s.phase === 'error', c = bad ? [255, 80, 60] : s.holo ? rgb(s.holo) : [255, 138, 30], hot = bad ? [255, 170, 150] : s.holo ? mix(c, [255, 244, 214], 0.6) : [255, 214, 130];
   const think = s.phase === 'thinking', k = 1 - Math.pow(1 - Math.min(1, s.age / 0.7), 3), t = s.t * (think ? 2.2 : 1);
   const R = Math.min(w, h) / 2 * (0.8 + 0.16 * s.level) * (0.4 + 0.6 * k), small = R < 40, ry = t * 0.5, cy = Math.cos(ry), sy = Math.sin(ry), tilt = 0.35 + 0.15 * Math.sin(t * 0.4), ct = Math.cos(tilt), st = Math.sin(tilt);
   const spin = ([x, y, z]) => { const X = x * cy + z * sy, Z = z * cy - x * sy; return [X, y * ct - Z * st, y * st + Z * ct]; };

@@ -1,7 +1,7 @@
 {
   "name": "jarvis-voice",
   "productName": "Jarvis",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Asistente de voz 100% local con notch liquid glass",
   "main": "arranque.js",
   "actualizaciones": "WizardGamerPro/Jarvis",

@@ -1,0 +1,5 @@
+/* Cada armadura: fondo, placa, trazo, energía, metal, holograma, texto. */
+body{--fondo:#061420;--placa:#0c2434;--trazo:#24506a;--energia:#86e0ff;--metal:#f2b84b;--holo:#ff8a1e;--texto:#e2f3fb;--suave:#93b4c6}
+body[data-paleta=ultron]{--fondo:#17080a;--placa:#2a0f12;--trazo:#6b2a2b;--energia:#ff5a45;--metal:#cfd3d8;--holo:#ff4b38;--texto:#f8e9e6;--suave:#c49a96}
+body[data-paleta=vision]{--fondo:#1d0b1a;--placa:#321430;--trazo:#5d3a63;--energia:#ffd84a;--metal:#4fc79b;--holo:#ffd23c;--texto:#f7ecf4;--suave:#bfa0bb}
+body[data-paleta=guerra]{--fondo:#1a1d21;--placa:#282d33;--trazo:#525b66;--energia:#ff6a4d;--metal:#aeb9c6;--holo:#c3d6ea;--texto:#eef1f4;--suave:#a5afba}
