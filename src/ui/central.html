@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<link rel="stylesheet" href="paleta.css">
+<link rel="stylesheet" href="central.css">
+</head>
+<body data-paleta="mark" data-fase="idle">
+<header>
+  <h1>Jarvis</h1><p id="cerebro"></p>
+  <div class="armaduras" role="radiogroup" aria-label="Armadura">
+    <button role="radio" data-p="mark">Mark</button><button role="radio" data-p="ultron">Ultron</button><button role="radio" data-p="vision">Vision</button><button role="radio" data-p="guerra">Máquina de Guerra</button>
+  </div>
+  <button id="ajustes">Ajustes</button>
+</header>
+<main>
+  <section class="charla" aria-label="Conversación"><h2>Conversación</h2><div id="charla" tabindex="0"></div></section>
+  <section class="nucleo" aria-label="Estado">
+    <div class="esfera">
+      <canvas id="reactor" role="button" tabindex="0" aria-label="Hablar con Jarvis"></canvas>
+      <p class="dato a"><b id="cpu">–</b>Procesador</p><p class="dato b"><b id="ram">–</b>Memoria</p>
+      <p class="dato c"><b id="disco">–</b>Disco C</p><p class="dato d"><b id="bat">–</b><span id="batn">Batería</span></p>
+    </div>
+    <p id="estado" role="status"></p><p id="vivo"></p>
+  </section>
+  <section class="trabajo" aria-label="Trabajo en curso">
+    <h2 id="tt">Trabajo</h2>
+    <div id="nada"><p>Pídame algo de varios pasos y aquí verá el plan y cada cosa que hago.</p>
+      <button>Descarga un mod de Minecraft con sus librerías y déjalo en la carpeta de mods</button><button>Ve pasando las páginas que tengo abiertas y hazme un resumen</button><button>Ordena mis descargas de esta semana por tipo</button></div>
+    <div id="obra" hidden><p id="tarea"></p><ol id="plan"></ol><ul id="pasos" tabindex="0" aria-label="Pasos hechos"></ul><div class="mandos"><button id="sigue">Continuar</button></div></div>
+  </section>
+</main>
+<form id="f"><input id="t" maxlength="8000" autocomplete="off" placeholder="Escriba a Jarvis" aria-label="Mensaje para Jarvis"><button type="button" id="adj">Adjuntar</button><button type="button" id="para" hidden>Detener</button><button class="ok">Enviar</button></form>
+<p id="aviso" role="alert"></p>
+<script type="module" src="central.js"></script>
+</body>
+</html>

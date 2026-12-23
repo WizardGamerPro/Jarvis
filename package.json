@@ -1,0 +1,25 @@
+{
+  "name": "jarvis-voice",
+  "productName": "Jarvis",
+  "version": "1.1.1",
+  "description": "Asistente de voz 100% local con notch liquid glass",
+  "main": "arranque.js",
+  "actualizaciones": "WizardGamerPro/Jarvis",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "prueba:visual": "set JARVIS_TEST=dev/prueba-visual.js&& electron .",
+    "prueba:audios": "node dev/genera-audios.js",
+    "prueba:funcional": "set JARVIS_TEST=dev/prueba-funcional.js&& electron ."
+  },
+  "dependencies": {
+    "electron": "45.7.0",
+    "ical.js": "2.2.1",
+    "imapflow": "2.15.0",
+    "koffi": "3.5.0",
+    "node-llama-cpp": "3.22.4",
+    "pdfjs-dist": "6.5.438",
+    "sherpa-onnx-node": "1.13.8"
+  }
+}

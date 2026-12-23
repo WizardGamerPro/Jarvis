@@ -1,0 +1,71 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; user-select: none; -webkit-user-select: none; }
+body { font: 500 14px/1.36 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #fff; --accent: #5ac8fa; cursor: default; }
+#glass { position: absolute; inset: 0; width: 100%; height: 100%; }
+#stage { position: absolute; inset: 0; transition: opacity .18s; }
+#main { position: absolute; left: 0; top: 0; overflow: hidden; }
+#main > * { position: absolute; transition: opacity .2s ease, filter .25s ease, transform .3s cubic-bezier(.2, .9, .3, 1.2); }
+
+#visual { left: 14px; top: 50%; width: 46px; height: 46px; transform: translateY(-50%) scale(.5); opacity: 0; }
+#copy { left: 74px; right: 20px; top: 50%; transform: translateY(-50%); opacity: 0; filter: blur(6px); }
+.on #visual { opacity: 1; transform: translateY(-50%) scale(1); }
+.on #copy { opacity: 1; filter: none; }
+#label { font-size: 11px; font-weight: 600; letter-spacing: .02em; color: color-mix(in srgb, var(--accent) 62%, #fff); white-space: nowrap; }
+#text { display: flex; flex-direction: column; justify-content: flex-end; max-height: 78px; overflow: hidden; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); text-wrap: pretty; }
+#text:empty { display: none; }
+.notext #label { font-size: 15px; }
+#text.long { -webkit-mask: linear-gradient(transparent, #000 20px); }
+#text p { overflow-wrap: anywhere; }
+#text span { display: inline; animation: word .32s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes word { from { opacity: 0; filter: blur(5px); } }
+[data-phase="thinking"] #text p, [data-phase="thinking"] #label {
+  background: linear-gradient(100deg, rgba(255,255,255,.55) 35%, #fff 50%, rgba(255,255,255,.55) 65%) 0 0 / 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; animation: shimmer 1.5s linear infinite;
+}
+[data-phase="thinking"] #text span { animation: none; }
+@keyframes shimmer { from { background-position: 125% 0; } to { background-position: -125% 0; } }
+[data-phase="error"] #label { color: #ffb4a8; }
+.partial #text p span.p { opacity: .72; }
+
+#idle { inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; }
+#dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+#dot.load { animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: .25; } }
+#timer:empty { display: none; }
+#timer { color: color-mix(in srgb, var(--accent) 60%, #fff); }
+.idle #idle { opacity: 1; }
+
+#hover { inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; opacity: 0; pointer-events: none; transform: scale(.94); }
+.hover #hover { opacity: 1; pointer-events: auto; transform: none; }
+.hover #idle { opacity: 0; }
+button { all: unset; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px 0 10px; border-radius: 16px; font-size: 13px; font-weight: 600; background: rgba(255, 255, 255, .13); transition: background .15s, transform .15s; }
+button:hover { background: rgba(255, 255, 255, .26); }
+button:active { transform: scale(.95); }
+button[data-a="ajustes"] { padding: 0 8px; }
+svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Formas */
+.f-orbe #main.hover #hover { flex-direction: row; }
+.f-orbe .idle #clock { display: none; }
+.f-orbe .idle #idle { justify-content: center; padding: 0; gap: 0; }
+.f-orbe .idle #timer { font-size: 10px; }
+.f-orbe .idle #timer:not(:empty) { display: block; }
+.f-orbe .idle:has(#timer:not(:empty)) #dot { display: none; }
+.f-linea .idle #idle { opacity: 0; }
+.f-linea #visual { width: 40px; height: 34px; }
+.f-linea #label { display: none; }
+.f-linea #text:empty { display: none; }
+.f-linea .notext #label { display: block; font-size: 14px; }
+
+/* Iron Man */
+.s-ironman { font-family: "Bahnschrift", "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+.s-ironman #label { letter-spacing: .06em; color: #ffc454; }
+.s-ironman #text { color: #dff8ff; text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 55%, transparent), 0 1px 2px #000; }
+.s-ironman button { border-radius: 5px; background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.s-ironman button:hover { background: color-mix(in srgb, var(--accent) 36%, transparent); }
+.s-ironman #visual { width: 54px; height: 54px; left: 12px; }
+.s-ironman.f-linea #visual { width: 38px; height: 38px; }
+
+/* Modo orbe: la imagen va en la esfera y el texto en la cápsula inferior */
+.f-orbe #copy { text-align: center; left: 18px; right: 18px; }
+@media (prefers-reduced-motion: reduce) { #text span { animation: none; } }

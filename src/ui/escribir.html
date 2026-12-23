@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Escribir a Jarvis</title>
+<link rel="stylesheet" href="escribir.css">
+</head>
+<body>
+<form id="f">
+  <textarea id="t" rows="1" maxlength="8000" placeholder="Escriba a Jarvis, o arrastre aquí un archivo" aria-label="Mensaje para Jarvis"></textarea>
+  <div id="l" aria-label="Archivos adjuntos"></div>
+  <p id="m" role="status"></p>
+  <footer>
+    <button type="button" id="a">Adjuntar</button><span>Intro envía · Mayús+Intro, otra línea</span><button type="button" id="x">Cerrar</button><button class="primary">Enviar</button>
+  </footer>
+  <input type="file" id="i" multiple hidden>
+</form>
+<script type="module" src="escribir.js"></script>
+</body>
+</html>

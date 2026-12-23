@@ -1,0 +1,59 @@
+*{box-sizing:border-box}
+html{color-scheme:dark}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;background:var(--fondo);color:var(--texto);font:15px/1.5 Bahnschrift,"Segoe UI",sans-serif;transition:background .4s}
+h1,h2,p,ol,ul{margin:0;padding:0}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:7px 12px;cursor:pointer;border-radius:3px}
+button:hover{background:var(--placa)}
+:focus-visible{outline:2px solid var(--energia);outline-offset:2px}
+header{display:flex;align-items:center;gap:14px;padding:9px 150px 9px 24px;-webkit-app-region:drag}
+header button{-webkit-app-region:no-drag;font-size:14px;color:var(--suave)}
+h1{font-size:21px;font-weight:600;font-stretch:75%}
+#cerebro{color:var(--suave);font-size:14px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.armaduras{display:flex}
+.armaduras [aria-checked=true]{color:var(--texto);box-shadow:inset 0 -2px var(--metal);border-radius:3px 3px 0 0}
+main{display:grid;grid-template-columns:minmax(230px,1fr) minmax(380px,1.35fr) minmax(230px,1fr);gap:28px;padding:12px 24px 0;min-height:0}
+section{min-height:0;min-width:0;display:flex;flex-direction:column}
+h2{font-size:17px;font-weight:600;font-stretch:80%;color:var(--metal);padding-bottom:8px}
+#charla{overflow:auto;flex:1;padding-right:8px;scrollbar-width:thin;scrollbar-color:var(--trazo) transparent}
+#charla p{overflow-wrap:anywhere;white-space:pre-wrap}
+#charla .yo{color:var(--suave);margin-top:16px}
+#charla .yo:first-child{margin-top:0}
+#charla .el{padding-left:12px;border-left:2px solid var(--energia);margin-top:3px}
+.vacio{color:var(--suave)}
+.nucleo{align-items:center;text-align:center}
+.esfera{position:relative;flex:1;min-height:0;width:100%}
+#reactor{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;border-radius:8px}
+.dato{position:absolute;font-size:14px;color:var(--suave);text-align:left;pointer-events:none}
+.dato b{display:block;font-size:25px;line-height:1.1;font-weight:400;font-stretch:75%;color:var(--texto);font-variant-numeric:tabular-nums}
+.b,.d{text-align:right;right:0}.a,.c{left:0}.a,.b{top:0}.c,.d{bottom:0}
+#estado{font-size:24px;font-weight:600;font-stretch:80%;margin-top:8px}
+#vivo{min-height:4.5em;max-height:4.5em;overflow:auto;max-width:56ch;scrollbar-width:none}
+#nada p{color:var(--suave);margin-bottom:10px}
+#nada button{display:block;width:100%;text-align:left;padding:9px 12px;margin-bottom:6px;background:var(--placa)}
+#nada button:hover{box-shadow:inset 2px 0 var(--energia)}
+#obra{display:flex;flex-direction:column;min-height:0;flex:1}
+#obra[hidden]{display:none}
+#tarea{font-weight:600;max-height:4.5em;overflow:auto;margin-bottom:10px;overflow-wrap:anywhere}
+#plan,#charla,#tarea{scrollbar-width:thin;scrollbar-color:var(--trazo) transparent}
+#tarea::first-letter{text-transform:uppercase}
+#plan{padding-left:22px;margin-bottom:12px;color:var(--texto);max-height:35%;overflow:auto;flex-shrink:0}
+#plan:empty{display:none}
+#plan li::marker{color:var(--metal)}
+#pasos{list-style:none;overflow:auto;flex:1;font-size:14px;color:var(--suave);border-left:1px solid var(--trazo);scrollbar-width:thin;scrollbar-color:var(--trazo) transparent}
+#pasos li{padding:3px 0 3px 14px;position:relative;overflow-wrap:anywhere}
+#pasos li::before{content:"";position:absolute;left:0;top:13px;width:8px;height:1px;background:var(--energia)}
+#pasos li.mal::before{background:var(--metal);height:3px;top:12px}
+.mandos{padding-top:8px}
+#sigue{background:var(--placa)}
+#f{display:flex;gap:8px;margin:12px 24px 0;background:var(--placa);border-radius:5px;padding:6px 6px 6px 16px}
+#f:focus-within{box-shadow:0 0 0 2px var(--energia)}
+#t{flex:1;min-width:0;border:0;background:none;outline:0}
+#t::placeholder{color:var(--suave)}
+#f .ok{background:var(--energia);color:var(--fondo);font-weight:600}
+#f .ok:hover{filter:brightness(1.12)}
+#para{color:var(--fondo);background:var(--metal)}
+#aviso{min-height:26px;padding:3px 24px;font-size:14px;color:var(--metal)}
+@media (max-width:920px){main{grid-template-columns:1fr 1fr;grid-template-rows:minmax(240px,1.2fr) 1fr;gap:14px 24px}.nucleo{grid-column:1/3;grid-row:1}#vivo{min-height:1.5em;max-height:3em}#cerebro{visibility:hidden}}
+@media (prefers-reduced-motion:reduce){body{transition:none}}

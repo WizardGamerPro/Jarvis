@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<link rel="stylesheet" href="ajustes.css">
+</head>
+<body>
+<nav>
+  <div class="brand"><canvas id="orb" width="80" height="80"></canvas><div><b>Jarvis</b><small id="estado">Iniciando…</small></div></div>
+  <button data-s="inicio" class="sel">Inicio</button>
+  <button data-s="aspecto">Aspecto</button>
+  <button data-s="voz">Voz</button>
+  <button data-s="agente">Agente</button>
+  <button data-s="rutinas">Rutinas</button>
+  <button data-s="cuentas">Memoria y cuentas</button>
+  <button data-s="dictado">Dictado</button>
+  <button data-s="historial">Historial</button>
+  <button data-s="general">General</button>
+</nav>
+<main>
+  <section id="inicio" class="sel">
+    <h1>A su disposición</h1>
+    <p class="lead" id="lead">Todo se procesa en este equipo. Su voz y sus textos no salen de aquí.</p>
+    <div class="keys">
+      <div class="panel key"><div class="combo" id="comboAgente"></div><h3>Modo agente</h3><p>Pida algo o converse. Jarvis responde en voz alta y actúa en el PC.</p></div>
+      <div class="panel key"><div class="combo" id="comboDictado"></div><h3>Modo dictado</h3><p>Escribe lo que usted dice donde tenga el cursor.</p></div>
+    </div>
+    <p class="note"><b>Un toque</b> empieza y otro termina. <b>Mantener pulsado</b> escucha hasta que suelte. <b>Esc</b> cancela. <b id="comboCirculo"></b> a la vez permite rodear algo en la pantalla.</p>
+    <form id="cmd" class="panel row"><input id="cmdText" placeholder="Pruebe una orden por escrito: abre Spotify, ¿qué hora es?…" autocomplete="off"><button type="button" id="cmdFile">Adjuntar</button><button class="primary">Enviar</button></form>
+    <h2>Motores</h2>
+    <div class="panel list" id="motores"></div>
+  </section>
+
+  <section id="aspecto">
+    <h1>Aspecto</h1>
+    <div class="head"><h2>Forma</h2><button id="demo" class="primary">Ver demostración</button></div>
+    <div class="cards" data-key="forma">
+      <button data-v="notch"><span class="scr"><i class="sh notch"></i></span>Notch</button>
+      <button data-v="isla"><span class="scr"><i class="sh isla"></i></span>Isla dinámica</button>
+      <button data-v="gota"><span class="scr"><i class="sh gota"></i></span>Gota</button>
+      <button data-v="orbe"><span class="scr"><i class="sh orbe"></i></span>Orbe</button>
+      <button data-v="linea"><span class="scr"><i class="sh linea"></i></span>Línea</button>
+    </div>
+    <h2>Estilo</h2>
+    <div class="cards" data-key="estilo">
+      <button data-v="cristal"><span class="scr"><i class="sh isla big e-cristal"></i></span>Cristal</button>
+      <button data-v="cristalOscuro"><span class="scr"><i class="sh isla big e-oscuro"></i></span>Cristal oscuro</button>
+      <button data-v="negro"><span class="scr"><i class="sh isla big e-negro"></i></span>Negro</button>
+      <button data-v="ironman"><span class="scr"><i class="sh isla big e-hierro"></i></span>Iron Man</button>
+    </div>
+    <h2>Animación de voz</h2>
+    <div class="cards anim" data-key="animacion">
+      <button data-v="ondas"><canvas data-anim="ondas"></canvas>Ondas</button>
+      <button data-v="barras"><canvas data-anim="barras"></canvas>Barras</button>
+      <button data-v="orbe"><canvas data-anim="orbe"></canvas>Orbe</button>
+      <button data-v="reactor"><canvas data-anim="reactor"></canvas>Reactor Arc</button>
+      <button data-v="holograma"><canvas data-anim="holograma"></canvas>Holograma</button>
+    </div>
+    <div class="panel list">
+      <label class="item"><span>Movimiento</span><select data-k="movimiento"><option value="suave">Suave</option><option value="elastico">Elástico</option><option value="rapido">Rápido</option></select></label>
+      <div class="item"><span>Color de acento</span><div id="acentos" class="colores"></div></div>
+      <div class="item"><span>Color del brillo<small>La luz alrededor del notch cuando está activo. Automático usa varios tonos según el estilo.</small></span><div id="brillos" class="colores"></div></div>
+      <label class="item"><span>Tamaño<small data-out="tamano"></small></span><input type="range" data-k="tamano" min="0.8" max="1.4" step="0.05"></label>
+      <label class="item"><span>Cristal real<small>Refracta lo que hay detrás. El notch no saldrá en sus capturas ni grabaciones de pantalla.</small></span><input type="checkbox" data-k="cristalReal"></label>
+      <label class="item"><span>Ocultar en reposo<small>Aparece solo al usar los atajos.</small></span><input type="checkbox" data-k="ocultarEnReposo"></label>
+      <label class="item"><span>Pantalla</span><select data-k="pantalla"><option value="principal">La principal</option><option value="cursor">Donde esté el cursor</option></select></label>
+    </div>
+  </section>
+
+  <section id="voz">
+    <h1>Voz</h1>
+    <div class="panel list"><label class="item"><span>Contestar en el idioma en que le hable<small>Español o inglés, según cada frase. Si es muy corta, sigue en el último. "Habla en inglés" o "habla en español" lo dejan fijo.</small></span><input type="checkbox" data-k="seguirIdioma"></label></div>
+    <h2>En español</h2>
+    <div class="panel list" id="voces"></div>
+    <h2>En inglés</h2>
+    <div class="panel list" id="vocesEn"></div>
+    <p class="note">Hablan en este equipo, sin gastar saldo de Fish Audio. Al elegir una, Jarvis pasa a inglés; si la opción de arriba está apagada, se queda así hasta que elija una voz en español o le diga "habla en español".</p>
+    <h2>Voces en línea de Fish Audio</h2>
+    <p class="note">Elija para qué idioma usar cada una. La voz que añada queda puesta en el idioma que Jarvis esté hablando.</p>
+    <div class="panel list" id="vocesFish" hidden></div>
+    <div class="panel list">
+      <form class="item" id="fishForm"><span>Clave de Fish Audio<small id="fishEstado" role="status"></small></span><input type="password" id="fishClave" aria-label="Clave de API de Fish Audio" autocomplete="off" spellcheck="false" placeholder="Pegue aquí su clave"><button>Guardar</button></form>
+      <form class="item" id="fishAdd" hidden><span>Añadir una voz<small id="fishMsg" role="status">Pegue el ID o el enlace de la voz.</small></span><input type="text" id="fishId" aria-label="ID o enlace de la voz" autocomplete="off" spellcheck="false" placeholder="ID o enlace"><button>Añadir</button></form>
+      <div class="item"><span>Gestionar clave<small>Se guarda cifrada en este equipo.</small></span><button id="fishQuitar" hidden>Quitar</button><button id="fishCrear">Crear clave</button></div>
+    </div>
+    <p class="note">Con una voz en línea, <b>el texto de todo lo que Jarvis dice</b> se envía a Fish Audio, incluidos sus notas, correos, eventos y lo que responda sobre sus documentos. Su voz no se envía. Sin internet, si se acaba el cupo o si el servicio no responde, habla la última voz local que eligió. Use solo voces propias o que tenga permiso de usar.</p>
+    <div class="panel list">
+      <label class="item"><span>Responder en voz alta</span><input type="checkbox" data-k="hablar"></label>
+      <label class="item"><span>Timbre Jarvis<small>Añade presencia y una leve sala metálica.</small></span><input type="checkbox" data-k="efectoJarvis"></label>
+      <label class="item"><span>Velocidad<small data-out="velocidad"></small></span><input type="range" data-k="velocidad" min="0.7" max="1.5" step="0.05"></label>
+      <label class="item"><span>Volumen de la voz<small data-out="volumenVoz"></small></span><input type="range" data-k="volumenVoz" min="0" max="1" step="0.05"></label>
+      <label class="item"><span>Sonidos de la interfaz</span><input type="checkbox" data-k="sonidos"></label>
+    </div>
+    <button id="probar" class="primary">Escuchar la voz</button>
+  </section>
+
+  <section id="agente">
+    <h1>Agente</h1>
+    <div class="panel list">
+      <label class="item"><span>Cómo debe llamarle<small>Señor, señora, su nombre… Vacío para no usar ninguno.</small></span><input type="text" data-k="tratamiento" maxlength="30"></label>
+      <div class="item"><span>Atajo del modo agente<small id="atajoAgenteTxt"></small></span><button type="button" data-atajo="atajoAgente">Cambiar</button></div>
+      <div class="item"><span>Atajo del dictado<small id="atajoDictadoTxt"></small></span><button type="button" data-atajo="atajoDictado">Cambiar</button></div>
+      <div class="item"><span>Atajos de fábrica<small id="atajoAviso">Ctrl izq + Alt izq y Ctrl izq + Mayús izq.</small></span><button type="button" id="atajosFabrica">Restablecer</button></div>
+      <label class="item"><span>Llamarlo por voz<small>Diga «Jarvis», «Hey Jarvis» u «Ok Jarvis». El micrófono queda abierto, pero la palabra se reconoce en este equipo y no se envía audio hasta oírla.</small></span><input type="checkbox" data-k="palabra"></label>
+      <label class="item"><span>Conversación continua<small>Vuelve a escuchar después de cada respuesta.</small></span><input type="checkbox" data-k="continua"></label>
+      <label class="item"><span>Pausa para responder<small data-out="silencioAgente"></small></span><input type="range" data-k="silencioAgente" min="0.5" max="2" step="0.1"></label>
+    </div>
+    <h2>Conversación</h2>
+    <div class="panel list">
+      <label class="item"><span>Quién responde<small>Automático usa Gemini, de Google, si hay internet, y el modelo local si no hay o si falla.</small></span><select data-k="conversacion"><option value="local">Solo local</option><option value="auto">Automático</option></select></label>
+      <form class="item" id="claveForm"><span>Clave de Google<small id="claveEstado" role="status"></small></span><input type="password" id="clave" aria-label="Clave de API de Google" autocomplete="off" spellcheck="false" placeholder="Pegue aquí su clave"><button id="claveGuardar">Guardar</button></form>
+      <div class="item"><span>Gestionar clave<small>Se crea gratis en Google AI Studio y se guarda cifrada en este equipo.</small></span><button id="claveQuitar" hidden>Quitar</button><button id="claveCrear">Crear clave</button></div>
+      <label class="item"><span>Cerebro en línea<small>Gemini, o cualquier proveedor compatible con OpenAI: OpenAI, Claude, Groq, DeepSeek, OpenRouter, Mistral u Ollama en este equipo.</small></span><select data-k="cerebro"><option value="gemini">Gemini (Google)</option><option value="propio">Otro proveedor</option></select></label>
+      <label class="item propio" hidden><span>Proveedor<small>Rellena la dirección; puede cambiarla.</small></span><select id="proveedor" aria-label="Proveedor"><option value="">Elegir…</option><option value="https://api.openai.com/v1">OpenAI</option><option value="https://api.anthropic.com/v1">Claude (Anthropic)</option><option value="https://api.groq.com/openai/v1">Groq</option><option value="https://api.deepseek.com/v1">DeepSeek</option><option value="https://openrouter.ai/api/v1">OpenRouter</option><option value="https://api.mistral.ai/v1">Mistral</option><option value="http://localhost:11434/v1">Ollama (este equipo)</option></select></label>
+      <label class="item propio" hidden><span>Dirección<small>Casi siempre termina en /v1.</small></span><input type="text" data-k="cerebroUrl" maxlength="200" spellcheck="false" placeholder="https://…/v1"></label>
+      <label class="item propio" hidden><span>Modelo<small>El nombre exacto que da el proveedor, p. ej. gpt-4o-mini o llama-3.3-70b-versatile.</small></span><input type="text" data-k="cerebroModelo" maxlength="100" spellcheck="false"></label>
+      <form class="item propio" id="propioForm" hidden><span>Clave del proveedor<small id="propioEstado" role="status"></small></span><input type="password" id="propioClave" aria-label="Clave del proveedor" autocomplete="off" spellcheck="false" placeholder="Pegue aquí su clave"><button>Guardar y probar</button></form>
+      <div class="item propio" hidden><span>Quitar la clave<small>Se guarda cifrada en este equipo. Los PDF y documentos adjuntos los sigue leyendo Gemini si tiene su clave.</small></span><button id="propioQuitar">Quitar</button></div>
+    </div>
+    <h2>Respuestas con datos de internet</h2>
+    <div class="panel list">
+      <form class="item" id="buscaForm"><span>Clave de Tavily<small id="buscaEstado" role="status"></small></span><input type="password" id="buscaClave" aria-label="Clave de API de Tavily" autocomplete="off" spellcheck="false" placeholder="Pegue aquí su clave"><button>Guardar</button></form>
+      <div class="item"><span>Gestionar clave<small>Mil búsquedas gratis al mes. Tavily recibe solo la consulta; Gemini redacta la respuesta.</small></span><button id="buscaQuitar" hidden>Quitar</button><button id="buscaCrear">Crear clave</button></div>
+    </div>
+    <h2>Funciones propias</h2>
+    <div id="listaFunciones"></div>
+    <div class="panel list"><div class="item"><span>Añadir una función<small>Jarvis llama a una dirección web cuando lo que usted pide encaja con la descripción. Necesita la conversación en línea.</small></span><button id="funcionNueva">Añadir</button></div></div>
+    <p class="note">En la dirección puede escribir <b>{texto}</b> donde va el dato que usted dice (por ejemplo <b>https://…/clima?ciudad={texto}</b>) y <b>{clave}</b> si la clave va en la dirección. <b>POST</b> envía <b>{"texto": "…"}</b>. Jarvis cuenta en voz alta lo que responda. Esa dirección recibe solo ese dato.</p>
+    <p class="note">En <b>Automático</b> se envía a Google el texto de sus preguntas y el que pida corregir, traducir, resumir o redactar; nunca su voz, ni el dictado, ni las órdenes claras que Jarvis reconoce por sí mismo; las demás se envían para interpretarlas. <b>Su pantalla</b> solo se envía cuando usted pregunta por ella; si rodea algo, solo ese recorte. En el nivel gratuito, Google puede usar esos textos e imágenes para mejorar sus productos y personas pueden revisarlos: <b>no le pase ni tenga a la vista datos personales o confidenciales</b>.</p>
+    <h2>Puede pedirle</h2>
+    <div class="ideas">
+      <span>Abre Spotify y sube el volumen al 60</span><span>Busca recetas de arepas en YouTube</span><span>Recuérdame llamar a Ana en 20 minutos</span><span>Hazme un Excel con mis gastos del mes</span><span>Pon una alarma a las 6 y media de la mañana</span><span>¿Cuánto es el 19 por ciento de 85.000?</span><span>Toma una captura de pantalla</span><span>Anota que mañana llega el técnico</span><span>¿Cómo está el sistema?</span><span>Activa el modo Iron Man</span><span>Abre el PDF que descargué ayer</span><span>¿Cómo exporto esto? Mira mi pantalla</span><span>¿Qué significa este error?</span><span>¿Por qué el cielo es azul?</span>
+    </div>
+    <p class="note">Con un texto seleccionado en cualquier aplicación: “traduce esto al inglés”, “corrige esto”, “hazlo más claro: mejora esto”, “resume esto”. Con el cursor en un campo: “escribe un correo a mi jefe pidiendo permiso el viernes”.</p>
+  </section>
+
+  <section id="rutinas">
+    <div class="head"><h1>Rutinas</h1><button id="rutinaNueva">Añadir rutina</button></div>
+    <p class="note">Diga el nombre de la rutina, o prográmela. A su hora habla sola si el equipo está encendido; si lo enciende después, la dice dentro de las dos horas siguientes.</p>
+    <div id="listaRutinas"></div>
+    <p class="note">Olas y marea solo se dicen si el lugar tiene costa; son estimaciones de Open-Meteo y no sirven para navegar. La agenda y el correo se dicen si están conectados.</p>
+  </section>
+
+  <section id="cuentas">
+    <h1>Memoria y cuentas</h1>
+    <h2>Lo que Jarvis recuerda de usted</h2>
+    <div class="panel list" id="memoria"></div>
+    <p class="note">Dígale "recuerda que…" para añadir algo y "olvida lo de…" para borrarlo. Se guarda en este equipo. En <b>Automático</b>, estos datos acompañan sus preguntas a Google.</p>
+    <h2>Carpetas donde busca archivos</h2>
+    <div class="panel list" id="carpetas"></div>
+    <div class="panel list"><div class="item"><span>Añadir una carpeta<small>Jarvis busca por nombre y fecha en estas carpetas y sus subcarpetas, sin leer el contenido. Los archivos que crea quedan en Documentos › Jarvis.</small></span><button id="carpetasFabrica" hidden>Restablecer</button><button id="carpetaNueva">Añadir</button></div></div>
+    <h2>Documentos y clima</h2>
+    <div class="panel list">
+      <label class="item"><span>Quién lee sus documentos<small>Automático envía a Google el texto del documento que pida leer. Solo local es más lento y lee una parte si es largo. También puede decir "en privado": el documento no sale del equipo, pero una voz en línea recibe la respuesta hablada.</small></span><select data-k="documentos"><option value="auto">Automático</option><option value="local">Solo local</option></select></label>
+      <label class="item"><span>Modo piloto<small>Diga “modo piloto” y la tarea: maneja el mouse y el teclado por usted. Investiga, descarga, ordena archivos y sigue hasta terminar. Envía a Google los textos y una imagen de la ventana que usa, también si es su correo o su banco; nunca contraseñas. No paga, y pide permiso antes de enviar, borrar o instalar. Si mueve el mouse, espera y sigue; Esc lo detiene.</small></span><input type="checkbox" data-k="piloto"></label>
+      <label class="item"><span>Segunda escucha<small>Si no reconoce una orden clara, envía a Google el audio de esa frase para entenderla mejor. Necesita la conversación en línea.</small></span><input type="checkbox" data-k="oidoOnline"></label>
+      <label class="item"><span>Detectar la ciudad<small>Usa la ubicación de Windows para el clima y las rutinas. Las coordenadas, redondeadas a un kilómetro, se envían a BigDataCloud y a Open-Meteo.</small></span><input type="checkbox" data-k="ubicacionAuto"></label>
+      <label class="item"><span>Su ciudad<small>Para el clima, si no menciona otra ni se detecta.</small></span><input type="text" data-k="ciudad" maxlength="60" placeholder="Ciudad"></label>
+    </div>
+    <h2>Celular</h2>
+    <div class="panel list">
+      <form class="item" id="celularForm"><span>Enviar claves y ajustes<small id="celularEstado" role="status">En el celular abra Jarvis y pulse “Recibir claves del PC”. Escriba aquí el código que aparece.</small></span><input type="text" id="celularCodigo" aria-label="Código del celular" autocomplete="off" spellcheck="false" maxlength="20" placeholder="Código"><button>Enviar</button></form>
+    </div>
+    <p class="note">Pasa las claves de Google, Fish Audio y Tavily, las voces, las rutinas y lo que Jarvis recuerda de usted. Va cifrado por su WiFi, sin pasar por internet. No envía su calendario ni su correo.</p>
+    <h2>Calendario</h2>
+    <div class="panel list" id="calendarios" hidden></div>
+    <div class="panel list">
+      <form class="item" id="calForm"><span>Añadir calendario<small id="calMsg" role="status">Dirección secreta en formato iCal.</small></span><input type="password" id="calUrl" aria-label="Dirección secreta iCal" autocomplete="off" spellcheck="false" placeholder="https://…"><button>Añadir</button></form>
+      <div class="item"><span>Dónde está<small>Google Calendar › Configuración › su calendario › Integrar el calendario › Dirección secreta en formato iCal. Outlook › Configuración › Calendario › Calendarios compartidos › Publicar un calendario › enlace ICS.</small></span><button id="calAyuda">Abrir Google Calendar</button></div>
+    </div>
+    <h2>Correo</h2>
+    <div class="panel list">
+      <form class="item" id="mailForm"><span>Conectar<small id="mailMsg" role="status"></small></span><input type="text" id="mailUser" aria-label="Correo" autocomplete="off" spellcheck="false" placeholder="nombre@correo.com"><input type="password" id="mailPass" aria-label="Contraseña de aplicación" autocomplete="off" placeholder="Contraseña de aplicación"><button>Conectar</button></form>
+      <div class="item"><span>Contraseña de aplicación<small>No use su contraseña normal. En Gmail, active la verificación en dos pasos, pulse “Crear contraseña” y pegue aquí las 16 letras. Yahoo e iCloud las crean en la seguridad de su cuenta. Outlook y Hotmail no se pueden conectar.</small></span><button id="mailQuitar" hidden>Desconectar</button><button id="mailAyuda">Crear contraseña</button></div>
+    </div>
+    <p class="note">Los calendarios se actualizan solos: lo que añada en Google aparece aquí. Jarvis solo lee sus eventos y correos. No envía, borra ni marca nada. Lo que encuentra no se envía a Google Gemini: los correos se resumen en este equipo. Si usa una voz en línea, Fish Audio recibe el texto que Jarvis lee en voz alta. La contraseña de aplicación y la dirección del calendario dan acceso a sus datos: se guardan cifradas en este equipo y puede anularlas desde su cuenta de Google.</p>
+  </section>
+
+  <section id="dictado">
+    <h1>Dictado</h1>
+    <div class="panel list">
+      <label class="item"><span>Forma de escribir<small>Use “Pegar” si alguna aplicación pierde letras.</small></span><select data-k="insercion"><option value="teclear">Teclear</option><option value="pegar">Pegar</option></select></label>
+      <label class="item"><span>Quitar muletillas<small>Elimina “eh”, “mmm” y similares.</small></span><input type="checkbox" data-k="quitarMuletillas"></label>
+      <label class="item"><span>Órdenes al dictar<small>“Nueva línea”, “nuevo párrafo”, “punto y aparte”, “borra eso”, “terminar dictado”.</small></span><input type="checkbox" data-k="ordenesDictado"></label>
+      <label class="item"><span>Pausa entre frases<small data-out="silencioDictado"></small></span><input type="range" data-k="silencioDictado" min="0.4" max="2" step="0.1"></label>
+      <label class="item"><span>Detener tras silencio<small data-out="autoDetener"></small></span><input type="range" data-k="autoDetener" min="5" max="120" step="5"></label>
+    </div>
+  </section>
+
+  <section id="historial">
+    <div class="head"><h1>Historial</h1><button id="limpiar">Borrar historial</button></div>
+    <div class="panel list"><label class="item"><span>Guardar historial<small>Se guarda solo en este equipo.</small></span><input type="checkbox" data-k="guardarHistorial"></label></div>
+    <div id="hist"></div>
+  </section>
+
+  <section id="general">
+    <h1>General</h1>
+    <div class="panel list">
+      <label class="item"><span>Idioma al hablar<small>“Solo español” es más fiable. “Automático” admite 25 idiomas europeos.</small></span><select data-k="idioma"><option value="es">Solo español</option><option value="auto">Automático</option></select></label>
+      <label class="item"><span>Micrófono</span><select data-k="microfono" id="mics"><option value="">Predeterminado de Windows</option></select></label>
+      <label class="item"><span>Memoria<small>Equilibrada: la conversación se carga al usarla y se libera a los 5 minutos. Mínima: también libera la voz. Máxima velocidad: todo cargado siempre.</small></span><select data-k="memoria"><option value="equilibrado">Equilibrada</option><option value="minimo">Mínima</option><option value="rapido">Máxima velocidad</option></select></label>
+      <div class="item"><span>Versión<small id="version" role="status"></small></span><button id="versionBusca">Buscar actualización</button></div>
+      <label class="item"><span>Avisar cuando haya una versión nueva<small>Pregunta a GitHub al empezar y cada 12 horas. Solo se instala cuando usted lo pide.</small></span><input type="checkbox" data-k="actualizar"></label>
+      <label class="item"><span>Iniciar con Windows</span><input type="checkbox" data-k="iniciarConWindows"></label>
+      <div class="item"><span>Aplicaciones reconocidas<small id="apps"></small></span><button id="reapps">Actualizar lista</button></div>
+      <div class="item"><span>Notas<small>Las que dicta con “anota que…”.</small></span><button id="notas">Abrir</button></div>
+      <div class="item"><span>Datos y registro</span><button id="datos">Abrir carpeta</button></div>
+      <div class="item"><span>Valores iniciales</span><button id="reset">Restablecer</button></div>
+    </div>
+  </section>
+</main>
+<script type="module" src="ajustes.js"></script>
+</body>
+</html>
