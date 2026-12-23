@@ -16,7 +16,7 @@ const DEFAULTS = {
   animacion: 'ondas',      // ondas | barras | orbe | reactor | holograma
   movimiento: 'elastico',  // suave | elastico | rapido
   acento: '#5ac8fa',
-  paleta: 'mark',          // mark (se muestra como «Jarvis») | ultron | vision | guerra: armadura de toda la aplicación
+  paleta: 'mark',          // mark (se muestra como «Jarvis») | ultron | vision: armadura de toda la aplicación
   nucleo: 'holograma',     // holograma | reactor: centro de la ventana principal
   moverSiempre: true,      // el centro se mueve aunque Windows tenga apagadas las animaciones
   brillo: '',              // color del brillo del borde; vacío = automático
@@ -75,7 +75,7 @@ const DEFAULTS = {
 };
 
 const ENUMS = {
-  paleta: ['mark', 'ultron', 'vision', 'guerra'],
+  paleta: ['mark', 'ultron', 'vision'],
   nucleo: ['holograma', 'reactor'],
   forma: ['notch', 'isla', 'gota', 'orbe', 'linea'],
   estilo: ['cristal', 'cristalOscuro', 'negro', 'ironman'],
@@ -91,7 +91,7 @@ const ENUMS = {
   insercion: ['teclear', 'pegar'],
 };
 /** Color de acento de cada armadura (la energía de paleta.css). */
-const ACENTO = { mark: '#5ac8fa', ultron: '#ff5a45', vision: '#ffd84a', guerra: '#ff6a4d' };
+const ACENTO = { mark: '#5ac8fa', ultron: '#ff5a45', vision: '#ffd84a' };
 /** Al ponerse una armadura, el notch y los ajustes toman sus colores; después se puede elegir otro acento. */
 const conArmadura = (p) => (p && ACENTO[p.paleta] && !('acento' in p) ? { ...p, acento: ACENTO[p.paleta], brillo: p.paleta === 'mark' ? '' : ACENTO[p.paleta] } : p);
 const RANGES = {
@@ -101,6 +101,7 @@ const RANGES = {
 
 const FISH_ID = /^[0-9a-f]{32}$/;
 function sanitize(input, prev = DEFAULTS) {
+  if (input?.paleta === 'guerra') input = { ...input, paleta: 'mark', acento: ACENTO.mark, brillo: '' }; // armadura retirada
   const out = {};
   for (const [k, def] of Object.entries(DEFAULTS)) {
     let v = input && k in input ? input[k] : def;

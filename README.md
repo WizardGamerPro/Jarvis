@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/img/armaduras.webp" alt="La ventana de Jarvis pasando por sus cuatro armaduras: Jarvis, Ultron, Vision y Máquina de Guerra" width="100%">
+<img src="docs/img/armaduras.webp" alt="La ventana de Jarvis pasando por sus tres armaduras: Jarvis, Ultron y Vision" width="100%">
 
 <img src="docs/img/icono.png" alt="" width="96">
 
@@ -42,16 +42,13 @@
 
 </details>
 
-## Cuatro armaduras
+## Tres armaduras, tres personalidades
 
 <table>
 <tr>
-<td width="50%"><img src="docs/img/mark.webp" alt="Armadura Jarvis, azul con el holograma naranja"><br><b>Jarvis</b></td>
-<td width="50%"><img src="docs/img/ultron.webp" alt="Armadura Ultron, roja"><br><b>Ultron</b></td>
-</tr>
-<tr>
-<td><img src="docs/img/vision.webp" alt="Armadura Vision, morada y amarilla"><br><b>Vision</b></td>
-<td><img src="docs/img/guerra.webp" alt="Armadura Máquina de Guerra, gris y plateada"><br><b>Máquina de Guerra</b></td>
+<td width="33%"><img src="docs/img/mark.webp" alt="Armadura Jarvis, azul con el holograma naranja"><br><b>Jarvis</b>, el mayordomo</td>
+<td width="33%"><img src="docs/img/ultron.webp" alt="Armadura Ultron, roja"><br><b>Ultron</b>, un aliado irónico que opina</td>
+<td width="33%"><img src="docs/img/vision.webp" alt="Armadura Vision, morada y amarilla"><br><b>Vision</b>, sereno y reflexivo</td>
 </tr>
 </table>
 

@@ -41,7 +41,7 @@ const lienzo = $('reactor'), g = lienzo.getContext('2d'), TAU = Math.PI * 2;
 let colores = {}, cuadro = 0, espera = 0, antes = performance.now(), desde = antes, tiempo = 0;
 function arco(r, a, b, w, c, alfa = 1) { g.globalAlpha = alfa; g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, a, b); g.stroke(); }
 // Reactor: bobinas que se encienden con la voz y un núcleo cuya forma cambia con la armadura.
-const LADOS = { ultron: 3, vision: 6, guerra: 4 };
+const LADOS = { ultron: 3, vision: 6 };
 function bobinas(R, vivo, pensando) {
   const { energia: E, metal: M } = colores, n = 10, r1 = R * 0.75, r0 = R * 0.52;
   for (let i = 0; i < n; i++) {
@@ -80,6 +80,7 @@ document.addEventListener('visibilitychange', () => pinta()); addEventListener('
 function medidas(d) { pc = d; $('cpu').textContent = d.cpu + ' %'; $('ram').textContent = d.ram + ' %'; $('disco').textContent = d.disk + ' GB libres'; $('bat').textContent = d.bat == null ? 'Corriente' : d.bat + ' %'; $('batn').textContent = d.bat == null ? 'Sin batería' : d.carga ? 'Batería, cargando' : 'Batería'; if (fase === 'idle') pinta(); }
 function configura(c) {
   if (document.body.dataset.paleta !== c.paleta) desde = performance.now(); // se vuelve a ensamblar
+  document.querySelector('h1').textContent = c.nombre; $('t').placeholder = `Escriba a ${c.nombre}`; $('t').ariaLabel = `Mensaje para ${c.nombre}`; $('reactor').ariaLabel = `Hablar con ${c.nombre}`;
   nucleo = c.nucleo; siempre = c.moverSiempre;
   document.body.dataset.paleta = c.paleta; document.querySelectorAll('[data-p]').forEach((b) => { const on = b.dataset.p === c.paleta; b.ariaChecked = String(on); b.tabIndex = on ? 0 : -1; });
   const cs = getComputedStyle(document.body); colores = Object.fromEntries(['energia', 'metal', 'trazo', 'holo'].map((k) => [k, cs.getPropertyValue('--' + k).trim()]));

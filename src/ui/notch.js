@@ -190,14 +190,14 @@ function frame(now) {
 let demo = false, arm = { placa: '#0c2434', metal: '#f2b84b', holo: '#ff8a1e' }; // colores de la armadura (paleta.css)
 function applyConfig(c) {
   const first = !cfg; cfg = c;
-  LABEL.speaking = c.paleta === 'ultron' ? 'Ultron' : 'Jarvis';
+  LABEL.speaking = c.nombre; document.querySelector('[data-a="agente"] span').textContent = c.nombre;
   document.body.dataset.paleta = c.paleta; { const cs = getComputedStyle(document.body); arm = Object.fromEntries(['placa', 'metal', 'holo'].map((k) => [k, cs.getPropertyValue('--' + k).trim()])); }
   document.body.className = `f-${c.forma} s-${c.estilo}`;
   document.body.style.setProperty('--accent', c.acento);
   if (mic.deviceId !== c.microfono) { mic.deviceId = c.microfono; if (!mic.on) { mic.release(); if (mic.clase) mic.ensure().catch(() => mic.reintenta()); } }
   if (mic.vigila !== !!c.palabra || (c.palabra && !mic.open)) mic.vigilar(!!c.palabra);
   voice.config(c);
-  for (const [a, x] of [['agente', 'Hablar con Jarvis'], ['dictado', 'Dictar'], ['circulo', 'Rodear algo en la pantalla']]) document.querySelector(`[data-a="${a}"]`).title = `${x} (${c.teclas[a]})`;
+  for (const [a, x] of [['agente', 'Hablar con ' + c.nombre], ['dictado', 'Dictar'], ['circulo', 'Rodear algo en la pantalla']]) document.querySelector(`[data-a="${a}"]`).title = `${x} (${c.teclas[a]})`;
   if (!c.cristalReal || c.estilo === 'negro') captureOff(); else if (view.phase !== 'idle') captureOn();
   render(); visibility();
   if (first) { for (const s of Object.values(S)) s.snap(); if (S.att.to) S.b.x = -10; }

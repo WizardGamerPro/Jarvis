@@ -4,6 +4,7 @@ const path = require('path');
 const { shell } = require('electron');
 const clip = require('./clip');
 const cfg = require('./config');
+const { trato, frase } = require('../workers/persona');
 const intents = require('./intents');
 const fs = require('fs');
 const tools = require('./tools');
@@ -74,8 +75,8 @@ class Assistant {
   }
   /** Inserta el tratamiento donde haya un "%". */
   get english() { return cfg.get().habla === 'en'; }
-  get honor() { const t = cfg.get().tratamiento.trim(); return this.english ? en.honor(t) : t; }
-  h(text) { const t = this.honor; return text.replace('%', t ? `, ${t}` : ''); }
+  get honor() { const c = cfg.get(), t = trato(c.tratamiento, c.paleta); return this.english ? en.honor(t) : t; }
+  h(text) { const t = this.honor; return frase(text, cfg.get().paleta).replace('%', t ? `, ${t}` : ''); }
 
   // ---------- Atajos ----------
   armed() { if (this.phase === 'idle') this.ui('mic', 'warm'); }
@@ -264,7 +265,7 @@ class Assistant {
     switch (act.a) {
       case 'descartar': return null;
       case 'desconectar': this.followup = null; return { say: this.h('Desconectando%.'), quick: true }; // quick: no vuelve a escuchar
-      case 'identidad': return this.h((c.paleta === 'ultron' ? 'Soy Ultron%.' : 'Soy Jarvis%.') + ' Su asistente personal. ' + (c.conversacion === 'auto' && this.online.hasKey ? 'Le escucho en este equipo y converso en línea cuando hay internet.' : (cfg.vozFish(c, false) || cfg.vozFish(c, true)) && this.fish.hasKey ? 'Pienso en este equipo; solo mi voz viene de internet.' : 'Funciono por completo en este equipo, sin enviar nada a internet.'));
+      case 'identidad': return this.h('Soy Jarvis%. Su asistente personal. ' + (c.conversacion === 'auto' && this.online.hasKey ? 'Le escucho en este equipo y converso en línea cuando hay internet.' : (cfg.vozFish(c, false) || cfg.vozFish(c, true)) && this.fish.hasKey ? 'Pienso en este equipo; solo mi voz viene de internet.' : 'Funciono por completo en este equipo, sin enviar nada a internet.'));
       case 'ayuda': return this.h('Puedo abrir y cerrar aplicaciones, controlar el volumen, el brillo y la música, buscar en la web, crear temporizadores y notas, leer y crear documentos, recordar lo que me pida, decirle el clima y las noticias, consultar su calendario y su correo, redactar, traducir o corregir el texto que seleccione, y conversar%.');
       case 'reiniciar_chat': this.llm.send({ t: 'reset' }); this.online.reset(); return this.h('Memoria de la conversación borrada%.');
       case 'central': this.openCentral(act.v); return this.h(act.v ? 'Armadura lista%.' : 'Aquí me tiene%.');
@@ -477,7 +478,7 @@ class Assistant {
   /** Respuesta en línea, o null si hay que usar el modelo local. */
   async tryOnline(kind, text, opts = {}) {
     if (!this.useOnline) return null;
-    try { return await this.online.generate(kind, text, { ...opts, honor: this.honor, lang: kind === 'ask' ? cfg.get().habla : 'es' }); } catch { return null; }
+    try { return await this.online.generate(kind, text, { ...opts, honor: this.honor, paleta: cfg.get().paleta, lang: kind === 'ask' ? cfg.get().habla : 'es' }); } catch { return null; }
   }
   /** Tareas de texto: en línea si se puede; si no, despierta el modelo local. */
   async runTask(text, max, alive) {
@@ -524,7 +525,7 @@ class Assistant {
     if (!alive()) return;
     if (!r && spoken) { r = { text: '' }; sp = new T.SentenceSplitter(); } // se cortó a mitad: vale lo dicho, sin la frase incompleta
     if (r?.calls?.length) {
-      const acts = skills.toActs(r.calls);
+      const acts = skills.toActs(r.calls).filter((x) => x.a !== 'habla' || en.pideIdioma(text));
       this.log('interpretado: ' + r.calls.map((c) => c.name).join(', '));
       this.said = []; // runAll dice el resultado
       const ok = acts.length && await this.runAll(acts, alive);
@@ -622,7 +623,7 @@ class Assistant {
     let speech = null;
     let sp = new T.SentenceSplitter(); const flush = (l) => { for (const s of l) { speech = speech || this.openSpeech(); this.queue(speech, s); } };
     try {
-      const r = await this.online.generate(kind, text, { ...opts, honor: this.honor, lang: cfg.get().habla, onChunk: (c) => alive() && flush(sp.push(c)) });
+      const r = await this.online.generate(kind, text, { ...opts, honor: this.honor, paleta: cfg.get().paleta, lang: cfg.get().habla, onChunk: (c) => alive() && flush(sp.push(c)) });
       if (!alive() || r.aborted) return null;
     } catch (e) {
       if (!alive()) return null;

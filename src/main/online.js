@@ -1,7 +1,7 @@
 'use strict';
 // Conversación en línea con Gemini. Envía texto y, si el usuario pregunta por su pantalla, una imagen; si algo falla, quien llama usa el modelo local.
 const fs = require('fs');
-const { agent, reader, attached, viewer, inEnglish, EDITOR } = require('../workers/persona');
+const { agent, reader, attached, viewer, inEnglish, como, EDITOR } = require('../workers/persona');
 const { DECLARATIONS } = require('./skills');
 const { PROMPT } = require('./piloto'), { PEDIDO } = require('./informe');
 
@@ -23,7 +23,7 @@ function wav(chunks) {
   return b.toString('base64');
 }
 class OnlineError extends Error { constructor(kind, msg) { super(msg); this.kind = kind; } }
-const SISTEMA = (kind, honor, facts, lang) => ({ ask: () => agent(honor, facts), read: () => reader(honor), attached: () => attached(honor), screen: () => viewer(honor), task: () => EDITOR, piloto: () => PROMPT, informe: () => PEDIDO(new Date().toLocaleDateString('es-CO', { dateStyle: 'full' })) }[kind]() + (lang === 'en' ? inEnglish(honor) : ''));
+const SISTEMA = (kind, honor, facts, lang, paleta) => como({ ask: () => agent(honor, facts), read: () => reader(honor), attached: () => attached(honor), screen: () => viewer(honor), task: () => EDITOR, piloto: () => PROMPT, informe: () => PEDIDO(new Date().toLocaleDateString('es-CO', { dateStyle: 'full' })) }[kind]() + (lang === 'en' ? inEnglish(honor) : ''), paleta);
 /** Esquema de Gemini (STRING, OBJECT…) al de JSON Schema que usan los proveedores compatibles con OpenAI. */
 const esquema = (s) => (Array.isArray(s) ? s.map(esquema) : s && typeof s === 'object' ? Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'type' && typeof v === 'string' ? v.toLowerCase() : esquema(v)])) : s);
 const idDe = (c) => c.id || 'call_' + c.name;
@@ -91,7 +91,7 @@ class Online {
     return this.alt && !(docs && this.hasKey) ? this.openai(kind, text, o) : this.gemini(kind, text, o);
   }
   /** Devuelve { text, calls, parts } o lanza OnlineError. Si se interrumpe, { text, aborted: true }. */
-  async gemini(kind, text, { max = 260, honor = '', audio = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, dificil = false, calma = kind === 'informe', onChunk = () => {} } = {}) { // calma: textos muy largos, que tardan más en empezar
+  async gemini(kind, text, { max = 260, honor = '', paleta = '', audio = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, dificil = false, calma = kind === 'informe', onChunk = () => {} } = {}) { // calma: textos muy largos, que tardan más en empezar
     if (kind === 'ask' && Date.now() - this.last > IDLE_MS) this.reset();
     const ctl = this.ctl = new AbortController(), t0 = Date.now();
     let timer, late = false, full = '', held = '', first = 0, usado = '';
@@ -101,7 +101,7 @@ class Online {
         method: 'POST', signal,
         headers: { 'content-type': 'application/json', 'x-goog-api-key': this.key },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SISTEMA(kind, honor, facts, lang) }] },
+          systemInstruction: { parts: [{ text: SISTEMA(kind, honor, facts, lang, paleta) }] },
           contents: [...this.hilo(kind), { role: 'user', parts: [...[image].flat().filter(Boolean).map((data) => ({ inlineData: { mimeType: 'image/jpeg', data } })), ...[file].flat().filter(Boolean).map((x) => ({ inlineData: { mimeType: x.mime, data: x.data } })), ...(audio ? [{ inlineData: { mimeType: 'audio/wav', data: audio } }] : []), { text }] }],
           ...(kind === 'ask' ? { tools: [{ functionDeclarations: this.tools() }], ...(force ? { toolConfig: { functionCallingConfig: { mode: 'ANY' } } } : {}) } : {}),
           generationConfig: { maxOutputTokens: max * 2 + 300, thinkingConfig: { thinkingLevel: image || kind === 'piloto' || model === MODELS[2] ? 'low' : 'minimal' } },
@@ -145,7 +145,7 @@ class Online {
         }
       }
       clearTimeout(timer);
-      return await this.cierre(kind, text, { max, honor, audio, facts, lang, note, force, onChunk }, { full, held, calls, parts, stop, first, t0, usado });
+      return await this.cierre(kind, text, { max, honor, paleta, audio, facts, lang, note, force, onChunk }, { full, held, calls, parts, stop, first, t0, usado });
     } catch (e) { return this.falla(e, ctl, late, full); } finally { clearTimeout(timer); if (this.ctl === ctl) this.ctl = null; }
   }
   /** Lo común al terminar: nunca un texto a medias, exige la herramienta si la prometió sin usarla, anota el hilo. */
@@ -155,7 +155,7 @@ class Online {
     if (['task', 'piloto', 'informe'].includes(kind) && stop !== 'STOP') throw new OnlineError('vacio', `Texto incompleto (${stop}).`); // nunca pegar un texto a medias
     if (kind === 'ask' && !calls.length && !o.force && held && full.length < 200 && PROMISE.test(full) && !TELLING.test(full)) {
       this.log('en línea: anunció una acción sin hacerla; se le exige');
-      return await this.generate(kind, text, { max: o.max, honor: o.honor, audio: o.audio, facts: o.facts, lang: o.lang, onChunk: o.onChunk, force: true });
+      return await this.generate(kind, text, { max: o.max, honor: o.honor, paleta: o.paleta, audio: o.audio, facts: o.facts, lang: o.lang, onChunk: o.onChunk, force: true });
     }
     if (held) o.onChunk(held);
     if (kind === 'ask' && !calls.length) this.note(text, full);
@@ -173,7 +173,7 @@ class Online {
     throw err;
   }
   /** Lo mismo con un proveedor compatible con OpenAI (OpenAI, Groq, DeepSeek, OpenRouter, Ollama, Claude…). */
-  async openai(kind, text, { max = 260, honor = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, onChunk = () => {} } = {}) {
+  async openai(kind, text, { max = 260, honor = '', paleta = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, onChunk = () => {} } = {}) {
     if (kind === 'ask' && Date.now() - this.last > IDLE_MS) this.reset();
     const ctl = this.ctl = new AbortController(), t0 = Date.now(), a = this.alt;
     let timer, late = false, full = '', held = '', first = 0; const usado = 'su proveedor';
@@ -190,7 +190,7 @@ class Online {
         headers: { 'content-type': 'application/json', ...(a.clave ? { authorization: 'Bearer ' + a.clave } : {}) },
         body: JSON.stringify({
           model: a.modelo, stream: true, max_tokens: max * 2 + 300,
-          messages: [{ role: 'system', content: SISTEMA(kind, honor, facts, lang) }, ...this.hilo(kind).flatMap(aOpenAI), { role: 'user', content: user }],
+          messages: [{ role: 'system', content: SISTEMA(kind, honor, facts, lang, paleta) }, ...this.hilo(kind).flatMap(aOpenAI), { role: 'user', content: user }],
           ...(kind === 'ask' ? { tools, ...(force ? { tool_choice: 'required' } : {}) } : {}),
         }),
       });
@@ -216,7 +216,7 @@ class Online {
       const args = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
       const calls = acc.filter((c) => c?.name).map((c) => ({ name: c.name, args: args(c.args), id: c.id || 'call_' + c.name }));
       clearTimeout(timer);
-      return await this.cierre(kind, text, { max, honor, facts, lang, note, force, onChunk }, { full, held, calls, parts: calls.map((c) => ({ functionCall: c })), stop, first, t0, usado });
+      return await this.cierre(kind, text, { max, honor, paleta, facts, lang, note, force, onChunk }, { full, held, calls, parts: calls.map((c) => ({ functionCall: c })), stop, first, t0, usado });
     } catch (e) { return this.falla(e, ctl, late, full); } finally { clearTimeout(timer); if (this.ctl === ctl) this.ctl = null; }
   }
   /** Prueba un proveedor antes de usarlo: una respuesta corta. */

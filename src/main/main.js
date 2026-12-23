@@ -4,6 +4,7 @@ const fs = require('fs');
 const files = require('./files');
 const path = require('path');
 const cfg = require('./config');
+const { NOMBRE, trato, frase } = require('../workers/persona');
 const { Actualiza } = require('./actualiza');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -278,8 +279,8 @@ function applyConfig(patch) {
   if (notch) { protect(); placeNotch(); }
   if (String(before.atajoAgente) !== String(c.atajoAgente) || String(before.atajoDictado) !== String(c.atajoDictado)) hotkeys.teclas({ agente: c.atajoAgente, dictado: c.atajoDictado });
   ui('config', vista(c)); toSettings('config', vista(c));
-  if (before.tratamiento !== c.tratamiento) llm.send({ t: 'honor', v: c.tratamiento.trim() });
-  if (before.voz !== c.voz || before.habla !== c.habla || before.vozIngles !== c.vozIngles || before.velocidad !== c.velocidad || before.tratamiento !== c.tratamiento) warmVoice();
+  if (before.tratamiento !== c.tratamiento || before.paleta !== c.paleta) { llm.send({ t: 'honor', v: trato(c.tratamiento, c.paleta), paleta: c.paleta }); refreshTray(); }
+  if (before.voz !== c.voz || before.habla !== c.habla || before.vozIngles !== c.vozIngles || before.velocidad !== c.velocidad || before.tratamiento !== c.tratamiento || before.paleta !== c.paleta) warmVoice();
   if (before.memoria !== c.memoria) manageMemory();
   if (before.palabra && !c.palabra) palabra.stop();
   if (['cerebro', 'cerebroUrl', 'cerebroModelo'].some((k) => before[k] !== c[k])) online?.setAlt(altDe(c));
@@ -292,11 +293,11 @@ function applyConfig(patch) {
 /** Lo que ven las ventanas: la configuración y cómo se llaman sus atajos. */
 /** Donde busca archivos si el usuario no eligió carpetas. */
 const carpetasDeSiempre = () => Object.values(files.withExtra({ documentos: app.getPath('documents'), descargas: app.getPath('downloads'), escritorio: app.getPath('desktop') })).flat().filter((d) => fs.existsSync(d));
-function vista(c) { return { ...c, teclas: etiquetas(c), carpetasDeSiempre: carpetasDeSiempre() }; }
+function vista(c) { return { ...c, nombre: NOMBRE[c.paleta], teclas: etiquetas(c), carpetasDeSiempre: carpetasDeSiempre() }; }
 /** Prepara la voz y deja en memoria las frases más usadas para que respondan al instante. */
 function warmVoice() {
-  const c = cfg.get(), en = c.habla === 'en', t = en ? honor(c.tratamiento) : c.tratamiento.trim(), h = t ? `, ${t}` : '';
-  [`Enseguida${h}.`, `Hecho${h}.`, `Listo${h}.`, `Anotado${h}.`, `¿Para cuándo${h}?`].forEach((text, i) => tts.send({ t: 'warm', text: en ? speak(text)[0].text : text, voice: en ? c.vozIngles : c.voz, speed: c.velocidad, first: i === 0 }));
+  const c = cfg.get(), en = c.habla === 'en', n = trato(c.tratamiento, c.paleta), t = en ? honor(n) : n, h = t ? `, ${t}` : '';
+  ['Enseguida%.', 'Hecho%.', 'Listo%.', 'Anotado%.', '¿Para cuándo%?'].map((x) => frase(x, c.paleta).replace('%', h)).forEach((text, i) => tts.send({ t: 'warm', text: en ? speak(text)[0].text : text, voice: en ? c.vozIngles : c.voz, speed: c.velocidad, first: i === 0 }));
 }
 
 // ---------- Bandeja ----------
@@ -306,7 +307,7 @@ function refreshTray(clase = jarvis?.clase) {
   const radio = (key, list) => list.map(([v, label]) => ({ label, type: 'radio', checked: c[key] === v, click: () => applyConfig({ [key]: v }) }));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir Jarvis', click: () => openCentral() },
-    { label: 'Hablar con Jarvis', sublabel: k.agente, click: () => jarvis.tap('agente') },
+    { label: `Hablar con ${NOMBRE[c.paleta]}`, sublabel: k.agente, click: () => jarvis.tap('agente') },
     { label: 'Dictar', sublabel: k.dictado, click: () => jarvis.tap('dictado') },
     { label: 'Escribir o adjuntar archivos…', click: openWriter },
     { label: 'Analizar discos', click: () => disk.start() },
@@ -315,7 +316,7 @@ function refreshTray(clase = jarvis?.clase) {
     { label: 'Rodear en pantalla', sublabel: k.circulo, click: startCircle },
     { type: 'separator' },
     { label: `Volumen de la voz: ${Math.round(c.volumenVoz * 100)} %`, submenu: [100, 80, 60, 40, 20].map((v) => ({ label: v + ' %', click: () => applyConfig({ volumenVoz: v / 100 }) })) },
-    { label: 'Armadura', submenu: radio('paleta', [['mark', 'Jarvis'], ['ultron', 'Ultron'], ['vision', 'Vision'], ['guerra', 'Máquina de Guerra']]) },
+    { label: 'Armadura', submenu: radio('paleta', [['mark', 'Jarvis'], ['ultron', 'Ultron'], ['vision', 'Vision']]) },
     { label: 'Centro de la ventana principal', submenu: radio('nucleo', [['holograma', 'Holograma'], ['reactor', 'Reactor Arc']]) },
     { label: 'Forma', submenu: radio('forma', [['notch', 'Notch'], ['isla', 'Isla dinámica'], ['gota', 'Gota'], ['orbe', 'Orbe'], ['linea', 'Línea']]) },
     { label: 'Estilo', submenu: radio('estilo', [['cristal', 'Cristal'], ['cristalOscuro', 'Cristal oscuro'], ['negro', 'Negro'], ['ironman', 'Iron Man']]) },
@@ -525,7 +526,7 @@ app.whenReady().then(() => {
   palabra.on('log', log);
   palabra.on('message', trasPalabra);
   tts.on('started', () => {}); tts.on('message', (m) => { if (m.t === 'up') warmVoice(); });
-  llm.on('started', () => llm.send({ t: 'honor', v: cfg.get().tratamiento.trim() }));
+  llm.on('started', () => { const c = cfg.get(); llm.send({ t: 'honor', v: trato(c.tratamiento, c.paleta), paleta: c.paleta }); });
   createNotch();
   tts.start(); stt.start(); // la conversación se carga la primera vez que hace falta
   stt.on('message', (m) => { if (m.t === 'ready') manageMemory(); });

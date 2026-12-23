@@ -1,5 +1,5 @@
 /* --dato: color de barras y líneas, comprobado sobre la placa de cada armadura (contraste y saturación). */
-body{--dato:#2b9fd0}body[data-paleta=ultron]{--dato:#f0503c}body[data-paleta=vision]{--dato:#c08d12}body[data-paleta=guerra]{--dato:#ec5a3e}
+body{--dato:#2b9fd0}body[data-paleta=ultron]{--dato:#f0503c}body[data-paleta=vision]{--dato:#c08d12}
 *{box-sizing:border-box;margin:0}
 html{color-scheme:dark}
 html,body{height:100%}

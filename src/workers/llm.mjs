@@ -6,13 +6,14 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { getLlama, LlamaChatSession, Gemma4ChatWrapper } from 'node-llama-cpp';
 import shared from './persona.js';
-const { persona, EDITOR } = shared;
+const { persona: base, como, EDITOR } = shared;
 
 const port = process.parentPort;
 const send = (m) => port.postMessage(m);
 const MODEL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'models', 'gemma-4-E2B-it-Q4_K_M.gguf');
 
-let chat, task, seqTask, abort = null, honor = 'señor', chain = Promise.resolve(), turns = 0, skip = 0;
+let chat, task, seqTask, abort = null, honor = 'señor', paleta = 'mark', chain = Promise.resolve(), turns = 0, skip = 0;
+const persona = (h) => como(base(h), paleta);
 const wrapper = () => new Gemma4ChatWrapper({ reasoning: false });
 
 
@@ -47,7 +48,7 @@ async function init() {
 }
 port.on('message', ({ data: m }) => {
   if (m.t === 'abort') { skip = Math.max(skip, m.id); abort?.abort(); return; }
-  if (m.t === 'honor') { if (m.v !== honor) { honor = m.v; if (chat) chain = chain.then(resetChat).catch(() => {}); } return; }
+  if (m.t === 'honor') { if (m.v !== honor || m.paleta !== paleta) { honor = m.v; paleta = m.paleta; if (chat) chain = chain.then(resetChat).catch(() => {}); } return; }
   if (m.t === 'reset') { chain = chain.then(resetChat).catch(() => {}); return; }
   if (m.t !== 'ask' && m.t !== 'task') return;
   chain = chain.then(async () => {

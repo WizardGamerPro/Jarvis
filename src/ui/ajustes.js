@@ -91,7 +91,7 @@ const leccion = async (v) => { const hay = await api.invoke('leccion', v); $('#l
 $('#leccionBoton').onclick = () => { enLeccion = !enLeccion; $('#leccionBoton').textContent = 'Cancelar'; $('#leccion').textContent = enLeccion ? 'Preparando el detector…' : 'Lección cancelada.'; leccion(enLeccion ? 'empieza' : 'cancela'); };
 $('#leccionOlvida').onclick = () => { enLeccion = false; $('#leccion').textContent = 'Olvidado. Solo queda el detector de fábrica.'; leccion('cancela').then(() => leccion('olvida')); };
 api.on('leccion', (m) => {
-  if (m.paso) { $('#leccion').textContent = m.paso === 'lectura' ? `Ahora lea en voz normal: «Esta mañana salí temprano, compré pan y café, y volví a casa caminando. Mi vecino me contó que el tren viene con retraso, que otro día vamos juntos al centro y que ya va a llover». Repita si hace falta. ${m.n} de ${m.de} segundos` : `Diga «${NOMBRES[m.paso]}», espere un segundo y repita. ${m.n} de ${m.de}`; return; }
+  if (m.paso) { $('#leccion').textContent = m.paso === 'lectura' ? `Ahora lea en voz normal: «Esta mañana salí temprano, compré pan y café, y volví a casa caminando. Mi vecino me contó que el tren viene con retraso, que otro día vamos juntos al centro y que ya va a llover». Repita si hace falta. ${m.n} de ${m.de} segundos` : `Diga «${NOMBRES[m.paso]}» como lo diría hablando en ${m.n < m.de / 2 ? 'español' : 'inglés'}, espere un segundo y repita. ${m.n} de ${m.de}`; return; }
   enLeccion = false; $('#leccion').textContent = m.ok ? `Aprendido: reconozco ${Math.round(m.aciertos * 100)} de cada 100 repeticiones suyas. Ciérreme y llámeme.` : `No distinguí bien «${NOMBRES[m.falla]}». Pruebe otra vez, más cerca del micrófono y sin ruido.`; leccion('estado');
 });
 leccion('estado');

@@ -31,4 +31,4 @@ addEventListener('dragover', (e) => { e.preventDefault(); document.body.classLis
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('sobre'); });
 addEventListener('drop', (e) => { e.preventDefault(); document.body.classList.remove('sobre'); add([...e.dataTransfer.files]); });
 $('#f').onsubmit = async (e) => { e.preventDefault(); if (busy || (!text.value.trim() && !list.length)) return; busy = true; const r = await api.invoke('writeSend', { text: text.value, list }); busy = false; if (r !== true) say(r); };
-const c = await api.invoke('state'); document.documentElement.style.setProperty('--accent', c.config.acento); size(); text.focus(); api.send('writeReady');
+const c = await api.invoke('state'); document.documentElement.style.setProperty('--accent', c.config.acento); text.placeholder = `Escriba a ${c.config.nombre}, o arrastre aquí un archivo`; text.ariaLabel = `Mensaje para ${c.config.nombre}`; size(); text.focus(); api.send('writeReady');
