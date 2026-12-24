@@ -97,7 +97,7 @@ class Online {
     if (!turnos.length) return principal();
     if (this.listo) turnos[kind === 'web' ? 'push' : 'unshift'](principal);
     for (const [i, turno] of turnos.entries()) try { return await turno(); } catch (e) {
-      if (i === turnos.length - 1 || (kind === 'ask' && e.parcial)) throw e; // lo ya dicho en voz alta no se repite
+      if (i === turnos.length - 1 || (kind === 'ask' && e.dicho)) throw e; // lo ya dicho en voz alta no se repite
       this.log('en línea: sigue otro agente');
     }
   }
@@ -157,7 +157,14 @@ class Online {
       }
       clearTimeout(timer);
       return await this.cierre(kind, text, { max, honor, paleta, audio, facts, lang, note, force, onChunk }, { full, held, calls, parts, stop, first, t0, usado });
-    } catch (e) { return this.falla(e, ctl, late, full); } finally { clearTimeout(timer); if (this.ctl === ctl) this.ctl = null; }
+    } catch (e) {
+      // Google aceptó y falló a mitad de respuesta: si aún no se ha dicho nada, se prueba otro modelo.
+      if (['servicio', 'limite'].includes(e.kind) && usado && full === held && !ctl.signal.aborted) {
+        this.busy[usado] = Date.now() + (e.kind === 'limite' ? 5 : 1) * 60000;
+        if (todos.some((m) => !(this.busy[m] > Date.now()))) { this.log(`en línea: ${usado} falló a mitad (${e.message}); se prueba otro`); return await this.gemini(...arguments); }
+      }
+      return this.falla(e, ctl, late, full, null, full !== held);
+    } finally { clearTimeout(timer); if (this.ctl === ctl) this.ctl = null; }
   }
   /** Lo común al terminar: nunca un texto a medias, exige la herramienta si la prometió sin usarla, anota el hilo. */
   async cierre(kind, text, o, { full, held, calls, parts, stop, first, t0, usado }) {
@@ -176,9 +183,9 @@ class Online {
     this.log(`en línea (${usado}): ${first} ms hasta el primer texto, ${Date.now() - t0} ms en total`);
     return { text: full, calls, parts, stop };
   }
-  falla(e, ctl, late, full, apoyo) {
+  falla(e, ctl, late, full, apoyo, dicho = !!full) {
     if (ctl.signal.aborted && !late) return { text: full, aborted: true };
-    const err = e instanceof OnlineError ? e : new OnlineError('red', late ? `${this.quien} tardó demasiado.` : `Sin conexión con ${this.alt ? 'su proveedor' : 'Google'}.`); err.parcial = full;
+    const err = e instanceof OnlineError ? e : new OnlineError('red', late ? `${this.quien} tardó demasiado.` : `Sin conexión con ${this.alt ? 'su proveedor' : 'Google'}.`); err.parcial = full; err.dicho = dicho;
     if (apoyo) {
       if (err.kind === 'clave' || err.kind === 'modelo') apoyo.error = err.message; else if (err.kind !== 'vacio') apoyo.hasta = Date.now() + 60000; // sus límites suelen ser por minuto
       this.log(`en línea: ${apoyo.nombre}: ${err.message}`); throw err;

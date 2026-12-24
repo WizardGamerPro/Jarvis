@@ -69,7 +69,7 @@ const DECLARATIONS = [
   fn('estado_pc', 'Informa del estado del equipo.', { dato: S('Qué quiere saber', ['general', 'bateria']) }, ['dato']),
   fn('analizar_disco', 'Analiza los discos y muestra qué se puede borrar, qué ocupa más y qué está repetido. No borra nada. Úsala si se queja de falta de espacio.', { disco: S('Letra del disco si la menciona; vacío para todos') }),
   fn('energia', 'Apaga, reinicia, suspende, cierra sesión o bloquea. Siempre se pedirá confirmación, salvo bloquear.', { accion: S('Acción', ['apagar', 'reiniciar', 'suspender', 'cerrar_sesion', 'bloquear']) }, ['accion']),
-  fn('aspecto', 'Cambia tu apariencia.', { forma: S('Forma', ['notch', 'isla', 'gota', 'orbe', 'linea']), estilo: S('Estilo', ['cristal', 'cristalOscuro', 'negro', 'ironman', 'holograma']), centro: S('Dibujo del centro de la ventana principal', ['holograma', 'reactor']) }),
+  fn('aspecto', 'Cambia tu apariencia. Rellena solo lo que pidió: si nombra a Jarvis, Ultron o Vision, únicamente la armadura.', { armadura: S('Armadura que te pones: aspecto, carácter y voz', ['jarvis', 'ultron', 'vision']), forma: S('Forma', ['notch', 'isla', 'gota', 'orbe', 'linea']), estilo: S('Estilo', ['cristal', 'cristalOscuro', 'negro', 'ironman', 'holograma']), centro: S('Dibujo del centro de la ventana principal', ['holograma', 'reactor']) }),
 ];
 
 const str = (v, n = 300) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -127,7 +127,7 @@ const MAP = {
   estado_pc: (x) => ({ a: x.dato === 'bateria' ? 'bateria' : 'sistema' }),
   analizar_disco: (x) => ({ a: 'disco', v: /^[c-z]\b/i.test(str(x.disco)) ? str(x.disco)[0] : '' }),
   energia: (x) => { const v = { apagar: 'apaga', reiniciar: 'reinicia', suspender: 'suspende', cerrar_sesion: 'cerrar_sesion' }[x.accion]; return v ? { a: 'energia', v } : x.accion === 'bloquear' ? { a: 'bloquear' } : null; },
-  aspecto: (x) => { const e = oneOf(x.estilo, ['cristal', 'cristalOscuro', 'negro', 'ironman', 'holograma']), f = oneOf(x.forma, ['notch', 'isla', 'gota', 'orbe', 'linea']); const n = oneOf(x.centro, ['holograma', 'reactor']); return [e && { a: 'estilo', v: e }, f && { a: 'forma', v: f }, n && { a: 'nucleo', v: n }].filter(Boolean); },
+  aspecto: (x) => { const ar = oneOf(x.armadura, ['jarvis', 'ultron', 'vision']); if (ar) return { a: 'central', v: ar === 'jarvis' ? 'mark' : ar }; const e = oneOf(x.estilo, ['cristal', 'cristalOscuro', 'negro', 'ironman', 'holograma']), f = oneOf(x.forma, ['notch', 'isla', 'gota', 'orbe', 'linea']); const n = oneOf(x.centro, ['holograma', 'reactor']); return [e && { a: 'estilo', v: e }, f && { a: 'forma', v: f }, n && { a: 'nucleo', v: n }].filter(Boolean); },
 };
 for (const c of complementos) { DECLARATIONS.push(...(c.herramientas?.({ fn, S, N }) || [])); Object.assign(MAP, c.actos?.({ str, oneOf })); }
 /** Convierte las llamadas del modelo en acciones válidas; lo desconocido o mal formado se descarta. */
