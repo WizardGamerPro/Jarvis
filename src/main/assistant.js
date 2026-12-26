@@ -5,14 +5,14 @@ const { shell, BrowserWindow, session } = require('electron');
 const clip = require('./clip');
 const cfg = require('./config');
 const { trato, frase } = require('../workers/persona');
-const intents = require('./intents');
+const intents = require('./intents'), nombres = require('./nombres');
 const fs = require('fs');
 const tools = require('./tools');
 const en = require('./en'), docs = require('./docs'), web = require('./web');
 const files = require('./files'), rutinas = require('./rutinas'), crear = require('./crear'), pagina = require('./pagina'), casa = require('./casa'), complementos = require('./complementos');
 const skills = require('./skills');
 const funciones = require('./funciones');
-const piloto = require('./piloto');
+const piloto = require('./piloto'), { Tareas } = require('./tareas');
 const informes = require('./informe'), { Clase, APUNTES, PARTE, trozos } = require('./clase');
 const typer = require('./typer'), { wav } = require('./online');
 const { coincide } = require('./accounts'), T = require('./text');
@@ -29,7 +29,9 @@ const LANG = { ingles: 'inglés', espanol: 'español', frances: 'francés', alem
 /** Coincidencias dudosas de las reglas: en línea es mejor que el modelo interprete la frase. */
 const FILEISH = /\b(?:ultim[oa]s?|recientes?|nuev[oa]|descarg\w+|baj(?:e|ado|ada)|archivos?|documentos?|pdf)\b/;
 const diskFolder = (v) => tools.ON_DISK.test(intents.norm(v || ''));
-const vague = (x) => !diskFolder(x.v) && !(x.a === 'abrir' && tools.conocido(x.v || '')) && (['recordatorio_incompleto', 'recordar', 'musica'].includes(x.a) || ['abrir', 'cerrar_app'].includes(x.a) && x.v && (x.v.split(/\s+/).length >= 4 || (/\s/.test(x.v) && FILEISH.test(intents.norm(x.v))) || /^(?:lo|algo|ese|esa|eso|esto|otro|otra|todo)\b/.test(intents.norm(x.v))));
+/** Una búsqueda que trae otros encargos dentro: "busca un restaurante, dime el horario y calcula…". */
+const VARIOS = /(?:,|\b(?:y|e|luego|despues|mientras|and|then)\b) .*\b(?:abre|abreme|abrir|juega|jugar|dime|decirme|muestra|muestrame|ensename|calcula|busca|buscame|encuentra|compara|open|play|tell|show|find)\b/;
+const vague = (x) => (x.a === 'buscar' && VARIOS.test(intents.norm(x.v || ''))) || !diskFolder(x.v) && !(x.a === 'abrir' && tools.conocido(x.v || '')) && (['recordatorio_incompleto', 'recordar', 'musica'].includes(x.a) || ['abrir', 'cerrar_app'].includes(x.a) && x.v && (x.v.split(/\s+/).length >= 4 || (/\s/.test(x.v) && FILEISH.test(intents.norm(x.v))) || /^(?:lo|algo|ese|esa|eso|esto|otro|otra|todo)\b/.test(intents.norm(x.v))));
 const LLM = path.join(__dirname, '..', '..', 'models', 'gemma-4-E2B-it-Q4_K_M.gguf');
 /** Un pedido largo de crear algo se usa con sus palabras completas, no con el resumen del modelo ni sin el comienzo. */
 const entero = (acts, text) => (text.length > 400 ? acts?.map((x) => (x.a === 'crear' ? { ...x, v: text } : x)) ?? acts : acts);
@@ -38,8 +40,9 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 const LARGO = 600; // caracteres: unos cuarenta segundos de voz
 class Assistant {
-  constructor({ app, search, stt, tts, fish, memory, accounts, llm, online, ui, log, hotkeys, onAppearance, openSettings, openCentral, capture, ventana, openCircle, analyzeDisk, actualiza, secretos = { get: () => '' } }) {
-    Object.assign(this, { app, search, stt, tts, fish, memory, accounts, llm, online, ui, log, hotkeys, onAppearance, openSettings, openCentral, capture, ventana, openCircle, analyzeDisk, actualiza, secretos });
+  constructor({ app, search, stt, tts, fish, memory, accounts, llm, online, ui, log, hotkeys, onAppearance, openSettings, openCentral, capture, ventana, ventanaTarea, openCircle, analyzeDisk, actualiza, secretos = { get: () => '' } }) {
+    Object.assign(this, { app, search, stt, tts, fish, memory, accounts, llm, online, ui, log, hotkeys, onAppearance, openSettings, openCentral, capture, ventana, ventanaTarea, openCircle, analyzeDisk, actualiza, secretos });
+    this.tareas = this.creaTareas();
     this.id = 0; this.turn = 0; this.phase = 'idle'; this.mode = null; this.session = null;
     this.speech = null; this.followup = null; this.announce = []; this.asks = new Map(); this.said = [];
     this.history = cfg.readJson(HIST, []);
@@ -160,13 +163,13 @@ class Assistant {
     if (m.t === 'final') {
       s.last = Date.now(); s.partial = '';
       if (s.mode === 'dictado') return this.dictate(s, m.text);
-      if (m.text) { s.text.push(m.text); (s.audio ||= []).push(m.samples); }
-      if (m.text && !s.hold && !s.finishing) { this.closeSession(); this.process(s.text.join(' '), this.voz(s)); }
+      if (m.text) { s.text.push(m.text); (s.audio ||= []).push(m.samples); s.dudoso ||= m.dudoso; }
+      if (m.text && !s.hold && !s.finishing) { this.closeSession(); this.process(s.text.join(' '), this.voz(s), s.dudoso); }
     }
     if (m.t === 'done') {
       this.closeSession();
       if (s.mode === 'dictado') return this.endDictation(s);
-      if (s.text.length) return this.process(s.text.join(' '), this.voz(s));
+      if (s.text.length) return this.process(s.text.join(' '), this.voz(s), s.dudoso);
       this.view('error', { text: 'No escuché nada' }); this.toIdle(1500);
     }
   }
@@ -214,7 +217,8 @@ class Assistant {
   // ---------- Agente ----------
   /** El nombre con que lo llaman decide la armadura. */
   llaman(k) { const p = cfg.get().paleta; if (k === 'ULTRON' ? p !== 'ultron' : k === 'JARVIS' && p === 'ultron') this.onAppearance({ paleta: k === 'ULTRON' ? 'ultron' : 'mark' }); }
-  async process(text, audio = '') {
+  /** dudoso: entendió una orden, pero quizá mal el nombre; si hay internet, decide quien puede oír la grabación. */
+  async process(text, audio = '', dudoso = false) {
     this.llaman(intents.nombre(text));
     const turn = ++this.turn;
     const alive = () => this.turn === turn;
@@ -233,10 +237,10 @@ class Assistant {
       if (!acts && this.trabajo && Date.now() - this.trabajo.t < 15 * 60000) { // retomar el piloto, o el permiso que quedó pendiente
         if (this.trabajo.pide && (intents.yes(text) || sigue(text))) acts = [{ a: 'piloto', state: this.trabajo.pide }]; else if (sigue(text)) acts = [{ a: 'piloto', v: text, sigue: true }];
       }
-      acts = acts || this.otraCita(text);
+      acts = acts || this.tareas.orden(text) || this.otraCita(text);
       const own = acts ? null : rutinas.find(cfg.get().rutinas, text);
       acts = acts || (own ? [{ a: 'rutina', id: own.id }] : entero(intents.parse(text), text));
-      const backup = acts && this.useOnline && !f && acts.some(vague) ? acts : null;
+      const backup = acts && this.useOnline && !f && (acts.some(vague) || dudoso && audio && !acts.every((x) => tools.conocido(x.v || ''))) ? acts : null;
       if (backup) acts = null;
       const done = acts ? await this.runAll(acts, alive) : false;
       if (!alive()) return;
@@ -378,6 +382,13 @@ class Assistant {
       case 'informe': return this.verInforme(act, alive);
       case 'clase': return this.modoClase(act, alive);
       case 'piloto': return this.pilot(act, alive, act.state);
+      case 'navegar': {
+        if (!c.piloto) return this.h('El modo piloto está desactivado en Ajustes%.');
+        if (!this.useOnline) return this.h('Para navegar por usted necesito la conversación en línea%.');
+        const t = this.tareas.nueva(act.v);
+        return t ? (prev?.a === 'navegar' ? null : { say: 'Me encargo.', quick: true }) : this.h('Ya tengo cuatro tareas en marcha%. Cancele una y me encargo.');
+      }
+      case 'tareas': return this.tareas.hace(act);
       case 'musica': {
         this.view('thinking', { text: act.v, sub: 'buscando en Spotify' });
         const q = act.v.replace(/^(?:(?:el|la|un|una|the) )?(?:canci[oó]n|tema|[aá]lbum|disco|m[uú]sica|algo|canciones|lista de reproducci[oó]n|song|music|playlist)(?: (?:de|del|by|llamad[oa]))? /i, '');
@@ -423,7 +434,7 @@ class Assistant {
       case 'crear': return this.crear(act, alive);
       case 'casa': return this.casa(act);
       case 'transformar': return this.transform(act, alive);
-      default: { const c = complementos.find((x) => x.haz?.[act.a]); return c ? c.haz[act.a](this, act) : false; }
+      default: { const c = complementos.find((x) => x.haz?.[act.a]); return c ? c.haz[act.a](this, act, alive) : false; }
     }
   }
   number(v) { return Number.isFinite(v) ? (Math.round(v * 1e4) / 1e4).toLocaleString('es-CO', { maximumFractionDigits: 4 }) : 'un valor indefinido'; }
@@ -433,6 +444,24 @@ class Assistant {
   }
 
   // ---------- Modelo de lenguaje ----------
+  /** Tareas web en segundo plano: siguen aunque se hable de otra cosa; lo que averiguan se dice cuando hay silencio. */
+  creaTareas() {
+    return new Tareas({
+      log: this.log, ventana: this.ventanaTarea, lugar: async () => (await this.city().catch(() => null))?.name || '',
+      dice: (s) => { this.announce.push(s); this.flushAnnounce(); this.ui('paso', { t: s }); },
+      buscar: async (q) => { if (!this.search.hasKey) throw new Error('no hay clave de búsqueda: usa ir con https://www.bing.com/search?q=…'); return (await this.search.find(q)).map((x) => `[${x.site}] ${x.title} → ${x.url}\n${x.text.slice(0, 1500)}`).join('\n\n') || 'sin resultados'; },
+      piensa: async (x, image, aparte) => { for (let i = 0; ; i++) try { const o = await this.online.generate('navega', x, { max: 700, image, aparte }); return o.aborted ? '' : o.text; } catch (e) { if (i > 2 || aparte.aborted || !['limite', 'red', 'servicio', 'vacio'].includes(e.kind)) throw e; await tools.sleep(e.kind === 'limite' ? 20000 : 1500); } },
+      pregunta: (t, que) => new Promise((ok) => {
+        t.no = () => ok(false);
+        const di = () => { // espera a que haya silencio; si no contestan, lo repite al rato
+          if (t.estado !== 'permiso') return; if (this.phase !== 'idle' || this.followup) return setTimeout(di, 400);
+          this.mode = 'agente'; this.said = []; setTimeout(di, 60000);
+          this.say(`Para lo de ${this.tareas.nombre(t)} necesito su permiso. ¿Quiere que ${que}?`, { listen: true, espera: 12000, followup: (r) => { const si = intents.yes(r); if (t.estado !== 'permiso' || (!si && !/^\s*no\b/i.test(r))) return null; ok(si); this.toIdle(); return 'ok'; } });
+        };
+        di();
+      }),
+    });
+  }
   /** Modo piloto: trabaja solo hasta terminar. Cada paso delicado vuelve aquí a pedir permiso; si se interrumpe, "continúa" lo retoma. */
   async pilot(act, alive, state) {
     const deja = this.trabajo && Date.now() - this.trabajo.t < 6 * 3600000 ? this.trabajo : null;
@@ -524,7 +553,7 @@ class Assistant {
     };
     if (this.informe?.r && Date.now() - this.online.last > 10 * 60000) this.recuerdaInforme(); // el hilo caduca, pero el informe sigue a la vista
     if (this.useOnline) this.view('thinking', { text, sub: 'pensando en línea' });
-    let r = await this.tryOnline('ask', stamp + text + (text.length > 400 ? skills.LARGO : ''), { max: text.length > 400 ? 1500 : 260, onChunk, audio, facts: this.memory.prompt() });
+    let r = await this.tryOnline('ask', (audio ? nombres.PISTA : '') + stamp + text + (text.length > 400 ? skills.LARGO : ''), { note: audio ? stamp + text : '', max: text.length > 400 ? 1500 : 260, onChunk, audio, facts: this.memory.prompt() });
     if (!alive()) return;
     if (!r && spoken) { r = { text: '' }; sp = new T.SentenceSplitter(); } // se cortó a mitad: vale lo dicho, sin la frase incompleta
     if (r?.calls?.length) {
@@ -1134,8 +1163,8 @@ class Assistant {
     const c = cfg.get(), speed = c.velocidad * (s.rate || 1), n = s.n++, eng = this.english && !es, clean = (eng ? en : T).speakable(text);
     s.texts.push(text);
     if (n === 0) this.view('speaking', { text });
-    const local = () => (this.tts.running ? this.tts.send({ t: 'say', id: s.id, n, text: clean, voice: eng ? c.vozIngles : c.voz, speed: speed }) : this.onTts({ t: 'error', id: s.id, n, msg: 'voz local no disponible' }));
-    if (c.hablar && clean && s.fish) {
+    const local = () => (this.tts.running ? this.tts.send({ t: 'say', id: s.id, n, text: clean, voice: eng ? c.vozIngles : s.voz || c.voz, speed: speed }) : this.onTts({ t: 'error', id: s.id, n, msg: 'voz local no disponible' }));
+    if (c.hablar && clean && s.fish && !(s.voz && !eng)) {
       // Dos frases a la vez como mucho, y siempre en orden. Si una falla, el resto de la respuesta sigue con la voz local.
       const job = Promise.resolve(s.jobs.at(-2)).then(() => (this.speech === s && s.fish ? this.fish.synth(clean, (this.english && es && cfg.vozFish(c, false)) || s.fish, speed) : null)).catch(() => null);
       s.jobs.push(job);
@@ -1180,7 +1209,7 @@ class Assistant {
     const s = this.openSpeech();
     if (opts.music) { this.music = true; if (opts.music.film && !this.english) s.rate = 1.1; // el español es más largo: así dura lo que la escena
       this.ui('fondo', opts.music); }
-    s.entero = !!(opts.entero || opts.announce || opts.music); s.total = list.reduce((a, x) => a + x.text.length, 0);
+    s.voz = opts.voz; s.entero = !!(opts.entero || opts.announce || opts.music); s.total = list.reduce((a, x) => a + x.text.length, 0);
     if (opts.panel != null) { s.base = opts.panel; s.hasta = list.length; }
     for (const x of list) this.queue(s, x.text, x.es);
     if (opts.music?.film && cfg.get().hablar) { s.hold = []; this.view('thinking', { text: this.lastText, sub: 'preparando su rutina' }); }

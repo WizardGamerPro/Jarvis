@@ -7,12 +7,12 @@ const port = process.parentPort;
 const send = (m) => port.postMessage(m);
 const d = path.join(__dirname, '..', '..', 'models', 'kws');
 
-let kws, st, vad = null, resto = new Float32Array(0); const oyente = new Oyente(); // oyente: el nombre como lo dice el usuario
+let kws, st, vad = null, seguido = 0, resto = new Float32Array(0); const oyente = new Oyente(); // oyente: el nombre como lo dice el usuario
 const conVad = () => { vad ||= new sherpa.Vad({ sileroVad: { model: path.join(d, '..', 'silero_vad.onnx'), threshold: 0.45, minSilenceDuration: 0.2, minSpeechDuration: 0.12, windowSize: 512, maxSpeechDuration: 60 }, sampleRate: 16000, numThreads: 1, provider: 'cpu' }, 70); };
 /** Devuelve el nombre reconocido, si lo hubo. */
 function propia(x) {
   const all = new Float32Array(resto.length + x.length); all.set(resto); all.set(x, resto.length); let i = 0, r = null;
-  for (; i + 512 <= all.length; i += 512) { const w = all.slice(i, i + 512); vad.acceptWaveform(w); const on = vad.isDetected(); while (!vad.isEmpty()) vad.pop(); const e = oyente.entra(w, on); if (e?.t === 'oido') r ||= e; else if (e) send(e); }
+  for (; i + 512 <= all.length; i += 512) { const w = all.slice(i, i + 512); vad.acceptWaveform(w); const on = vad.isDetected(); while (!vad.isEmpty()) vad.pop(); seguido = on ? seguido + 1 : 0; if (seguido > 900) { vad.reset(); seguido = 0; } /* 29 s sin pausa son música o televisión: el detector lo acumularía todo */ const e = oyente.entra(w, on); if (e?.t === 'oido') r ||= e; else if (e) send(e); }
   resto = all.slice(i); return r;
 }
 try {

@@ -361,7 +361,7 @@ function trasPalabra(m) {
   if (m.t === 'ready') { const modelo = cfg.readJson(VOZ, null); if (modelo) palabra.send({ t: 'propia', modelo }); }
   if (m.t === 'leccion') toSettings('leccion', m);
   if (m.t === 'aprendido') { leccion = false; if (m.modelo) cfg.writeJson(VOZ, m.modelo); log(`palabra: lección ${m.modelo ? 'aprendida, ' + Math.round(m.aciertos * 100) + ' %' : 'fallida con ' + m.falla}`); toSettings('leccion', { ok: !!m.modelo, aciertos: m.aciertos, falla: m.falla }); }
-  if (m.t !== 'oido' || leccion || jarvis.phase !== 'idle' || (!cfg.get().palabra && !TEST)) return;
+  if (m.t !== 'oido' || leccion || jarvis.phase !== 'idle' || jarvis.enLlamada > Date.now() || (!cfg.get().palabra && !TEST)) return;
   log('palabra: oí ' + m.k); jarvis.llaman(m.k); jarvis.tap('agente'); if (m.resto?.length) stt.send({ t: 'audio', samples: m.resto }); // «Jarvis, abre…» sin pausa
 }
 const fromUs = (e) => e.senderFrame?.url.startsWith('app://');
@@ -527,7 +527,7 @@ app.whenReady().then(() => {
   // Poco espacio: un aviso de Windows al día, sin interrumpir con la voz.
   const lowSpace = () => { const l = drives().filter((d) => d.free < 5 * 1073741824 && d.total > 30 * 1073741824); if (l.length && Date.now() - warned > 86400000) { warned = Date.now(); tray?.displayBalloon({ title: 'Queda poco espacio', content: l.map((d) => `${d.root[0]}: ${gb(d.free)} libres`).join(', ') + '. Diga "analiza mi disco".' }); } };
   if (!TEST) { setTimeout(lowSpace, 120000); setInterval(lowSpace, 3600000); }
-  jarvis = new Assistant({ actualiza, secretos, search, analyzeDisk: (l) => disk.start(l), app, stt, tts, fish, memory, accounts, llm, online, log, hotkeys, openSettings, openCentral, capture, ventana, openCircle, onAppearance: applyConfig, ui: (ch, d) => { if (ch === 'view' && d.phase === 'listening' && cfg.get().pantalla === 'cursor') placeNotch(); if (ch === 'view' && d.phase !== 'idle') { demoTimers.forEach(clearTimeout); notch?.moveTop(); } ui(ch, d); } });
+  jarvis = new Assistant({ actualiza, secretos, search, analyzeDisk: (l) => disk.start(l), app, stt, tts, fish, memory, accounts, llm, online, log, hotkeys, openSettings, openCentral, capture, ventana, ventanaTarea: (...a) => require('./tareas').ventana({ BrowserWindow, session, screen, log }, ...a), openCircle, onAppearance: applyConfig, ui: (ch, d) => { if (ch === 'view' && d.phase === 'listening' && cfg.get().pantalla === 'cursor') placeNotch(); if (ch === 'view' && d.phase !== 'idle') { demoTimers.forEach(clearTimeout); notch?.moveTop(); } ui(ch, d); } });
   extras = complementos.filter((c) => c.arranca).map((c) => c.arranca({ app, BrowserWindow, shell, dialog, safeStorage, handle, on, jarvis, online, accounts, secretos, cfg, log, TEST, ROOT }));
   wireIpc();
   for (const w of [stt, tts, llm]) {
@@ -553,7 +553,7 @@ app.whenReady().then(() => {
   hotkeys.on('tap', (m) => jarvis.tap(m)); hotkeys.on('hold', (m) => jarvis.hold(m));
   hotkeys.on('release', () => jarvis.release()); hotkeys.on('abort', () => jarvis.abort());
   hotkeys.on('circulo', startCircle);
-  hotkeys.on('escape', () => jarvis.cancel());
+  hotkeys.on('escape', () => jarvis.cancel()); hotkeys.on('freno', () => { if (jarvis.tareas.vivas.length) { jarvis.tareas.hace({ que: 'todo' }); jarvis.cancel(); jarvis.flash('Todo detenido'); } });
   if (!TEST) hotkeys.start();
 
   if (cfg.get().ubicacionAuto) setTimeout(() => tools.here(log), 12000); // así la primera pregunta no espera

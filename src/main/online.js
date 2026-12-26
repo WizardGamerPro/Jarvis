@@ -3,7 +3,7 @@
 const fs = require('fs');
 const { agent, reader, attached, viewer, inEnglish, como, EDITOR } = require('../workers/persona');
 const { DECLARATIONS } = require('./skills');
-const { PROMPT } = require('./piloto'), { PEDIDO } = require('./informe'), { PROMPT: PAGINA } = require('./pagina');
+const { PROMPT } = require('./piloto'), { PEDIDO } = require('./informe'), { PROMPT: PAGINA } = require('./pagina'), { PROMPT: NAVEGA } = require('./tareas');
 
 const MODEL = 'gemini-3.5-flash-lite';
 // En orden: si uno está saturado, sin cupo o retirado, se prueba el siguiente. El último no admite "minimal".
@@ -23,7 +23,7 @@ function wav(chunks) {
   return b.toString('base64');
 }
 class OnlineError extends Error { constructor(kind, msg) { super(msg); this.kind = kind; } }
-const SISTEMA = (kind, honor, facts, lang, paleta) => como({ ask: () => agent(honor, facts), read: () => reader(honor), attached: () => attached(honor), screen: () => viewer(honor), task: () => EDITOR, web: () => PAGINA, piloto: () => PROMPT, informe: () => PEDIDO(new Date().toLocaleDateString('es-CO', { dateStyle: 'full' })) }[kind]() + (lang === 'en' ? inEnglish(honor) : ''), paleta);
+const SISTEMA = (kind, honor, facts, lang, paleta) => como({ ask: () => agent(honor, facts), read: () => reader(honor), attached: () => attached(honor), screen: () => viewer(honor), task: () => EDITOR, web: () => PAGINA, piloto: () => PROMPT, navega: () => NAVEGA, informe: () => PEDIDO(new Date().toLocaleDateString('es-CO', { dateStyle: 'full' })) }[kind]() + (lang === 'en' ? inEnglish(honor) : ''), paleta);
 /** Esquema de Gemini (STRING, OBJECT…) al de JSON Schema que usan los proveedores compatibles con OpenAI. */
 const esquema = (s) => (Array.isArray(s) ? s.map(esquema) : s && typeof s === 'object' ? Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'type' && typeof v === 'string' ? v.toLowerCase() : esquema(v)])) : s);
 const idDe = (c) => c.id || 'call_' + c.name;
@@ -35,6 +35,13 @@ function aOpenAI(m) {
   return [{ role: m.role === 'model' ? 'assistant' : 'user', content: m.parts.map((p) => p.text || '').join('') }];
 }
 
+/** Si el primero no empieza en ms, un segundo modelo sale a competir y vale el que responda antes. */
+async function carrera(post, [a, b], signal, ms) {
+  const c = [new AbortController(), new AbortController()], va = (m, i) => post(m, AbortSignal.any([signal, c[i].signal])).then((r) => ({ r, model: m })), pa = va(a, 0);
+  const pronto = await Promise.race([pa, new Promise((ok) => setTimeout(ok, ms))]); if (pronto) return pronto;
+  const bueno = (p) => p.then((x) => (x.r.ok ? x : Promise.reject(x))), pb = va(b, 1);
+  try { const g = await Promise.any([bueno(pa), bueno(pb)]); c[g.model === a ? 1 : 0].abort(); return g; } catch { return pa; }
+}
 const libre = (a) => !a.error && !(a.hasta > Date.now());
 class Online {
   /** crypto: { encrypt(texto) → Buffer, decrypt(Buffer) → texto } */
@@ -64,6 +71,8 @@ class Online {
   clearKey() { this.abort(); fs.rmSync(this.file, { force: true }); this.key = ''; this.error = null; this.reset(); }
   reset() { this.history = []; }
   abort() { this.ctl?.abort(); }
+  /** aparte: la señal de una tarea en segundo plano, que ni se corta al hablar ni deja en pausa la conversación si falla. */
+  control(aparte) { const c = new AbortController(); if (!aparte) return (this.ctl = c); c.aparte = true; if (aparte.aborted) c.abort(); else aparte.addEventListener('abort', () => c.abort(), { once: true }); return c; }
   /** Lo que se le recuerda: el hilo completo al conversar y, al responder con fuentes, solo lo que se dijeron. */
   hilo(kind) {
     if (kind === 'ask') return this.history.flat();
@@ -102,9 +111,9 @@ class Online {
     }
   }
   /** Devuelve { text, calls, parts } o lanza OnlineError. Si se interrumpe, { text, aborted: true }. */
-  async gemini(kind, text, { max = 260, honor = '', paleta = '', audio = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, dificil = false, calma = ['informe', 'web'].includes(kind), onChunk = () => {} } = {}) { // calma: textos muy largos, que tardan más en empezar
+  async gemini(kind, text, { max = 260, honor = '', paleta = '', audio = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, dificil = false, aparte = null, calma = ['informe', 'web'].includes(kind), onChunk = () => {} } = {}) { // calma: textos muy largos, que tardan más en empezar
     if (kind === 'ask' && Date.now() - this.last > IDLE_MS) this.reset();
-    const ctl = this.ctl = new AbortController(), t0 = Date.now();
+    const ctl = this.control(aparte), t0 = Date.now(), rapido = kind === 'piloto' || kind === 'navega';
     let timer, late = false, full = '', held = '', first = 0, usado = '';
     const watch = (ms) => { clearTimeout(timer); timer = setTimeout(() => { late = true; ctl.abort(); }, ms); };
     const todos = dificil ? LISTOS : MODELS, ready = todos.filter((m) => !(this.busy[m] > Date.now())), list = ready.length ? ready : todos;
@@ -115,19 +124,19 @@ class Online {
           systemInstruction: { parts: [{ text: SISTEMA(kind, honor, facts, lang, paleta) }] },
           contents: [...this.hilo(kind), { role: 'user', parts: [...[image].flat().filter(Boolean).map((data) => ({ inlineData: { mimeType: 'image/jpeg', data } })), ...[file].flat().filter(Boolean).map((x) => ({ inlineData: { mimeType: x.mime, data: x.data } })), ...(audio ? [{ inlineData: { mimeType: 'audio/wav', data: audio } }] : []), { text }] }],
           ...(kind === 'ask' ? { tools: [{ functionDeclarations: this.tools() }], ...(force ? { toolConfig: { functionCallingConfig: { mode: 'ANY' } } } : {}) } : {}),
-          generationConfig: { maxOutputTokens: max * 2 + 300, thinkingConfig: { thinkingLevel: image || kind === 'piloto' || kind === 'web' || model === MODELS[2] ? 'low' : 'minimal' } },
+          generationConfig: { maxOutputTokens: max * 2 + 300, thinkingConfig: { thinkingLevel: image || rapido || kind === 'web' || model === MODELS[2] ? 'low' : 'minimal' } },
         }),
       });
     try {
       let r, hung = 0;
       for (const [i, model] of list.entries()) {
-        const limit = this.firstMs * (file || calma ? 6 : image || kind === 'read' || kind === 'attached' || kind === 'piloto' ? 3 : 1), slow = new AbortController(), last = i === list.length - 1;
+        const limit = this.firstMs * (file || calma ? 6 : image || kind === 'read' || kind === 'attached' || rapido ? 3 : 1), slow = new AbortController(), last = i === list.length - 1;
         clearTimeout(timer);
         const tm = setTimeout(() => slow.abort(), last && !hung ? limit : limit * 0.6); // colgado: no se espera más a este modelo
         let e;
         try {
-          r = await post(model, AbortSignal.any([ctl.signal, slow.signal]));
-          if (r.ok) { usado = model; watch(limit); break; }
+          const cual = AbortSignal.any([ctl.signal, slow.signal]), g = rapido && !last && !dificil ? await carrera(post, [model, list[i + 1]], cual, 1800) : { r: await post(model, cual), model }; r = g.r;
+          if (r.ok) { usado = g.model; watch(limit); break; }
           e = this.failure(r.status, await r.json().catch(() => null));
         } catch (err) {
           if (!slow.signal.aborted || ctl.signal.aborted) throw err;
@@ -170,13 +179,13 @@ class Online {
   async cierre(kind, text, o, { full, held, calls, parts, stop, first, t0, usado }) {
     if (!full.trim() && !calls.length) throw new OnlineError('vacio', `Sin respuesta (${stop || 'vacía'}).`);
     if (!stop) throw new OnlineError('red', 'La conexión se cortó.');
-    if (['task', 'piloto', 'informe'].includes(kind) && stop !== 'STOP') throw new OnlineError('vacio', `Texto incompleto (${stop}).`); // nunca pegar un texto a medias
+    if (['task', 'piloto', 'navega', 'informe'].includes(kind) && stop !== 'STOP') throw new OnlineError('vacio', `Texto incompleto (${stop}).`); // nunca pegar un texto a medias
     if (kind === 'ask' && !calls.length && !o.force && held && full.length < 200 && PROMISE.test(full) && !TELLING.test(full)) {
       this.log('en línea: anunció una acción sin hacerla; se le exige');
-      return await this.generate(kind, text, { max: o.max, honor: o.honor, paleta: o.paleta, audio: o.audio, facts: o.facts, lang: o.lang, onChunk: o.onChunk, force: true });
+      return await this.generate(kind, text, { max: o.max, honor: o.honor, paleta: o.paleta, audio: o.audio, facts: o.facts, lang: o.lang, note: o.note, onChunk: o.onChunk, force: true });
     }
     if (held) o.onChunk(held);
-    if (kind === 'ask' && !calls.length) this.note(text, full);
+    if (kind === 'ask' && !calls.length) this.note(o.note || text, full);
     if ((kind === 'read' || kind === 'attached') && o.note) this.note(o.note, full);
     if (kind === 'screen') this.note(`(Sobre la pantalla) ${text}`, full);
     if (['read', 'attached', 'screen'].includes(kind) && this.history.length) this.history.at(-1).privado = true;
@@ -191,14 +200,14 @@ class Online {
       this.log(`en línea: ${apoyo.nombre}: ${err.message}`); throw err;
     }
     if (err.kind === 'clave' || err.kind === 'modelo') this.error = err.message;
-    else if (err.kind !== 'vacio') this.pausedUntil = Date.now() + (err.kind === 'limite' ? 5 * 60000 : 30000);
+    else if (err.kind !== 'vacio' && !ctl.aparte) this.pausedUntil = Date.now() + (err.kind === 'limite' ? 5 * 60000 : 30000);
     this.log(`en línea: ${err.message} Sigue el modelo local.`);
     throw err;
   }
   /** Lo mismo con un proveedor compatible con OpenAI (OpenAI, Groq, DeepSeek, OpenRouter, Ollama, Claude…). */
-  async openai(kind, text, { max = 260, honor = '', paleta = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, apoyo = null, onChunk = () => {} } = {}) {
+  async openai(kind, text, { max = 260, honor = '', paleta = '', image = null, file = null, note = '', facts = '', lang = 'es', force = false, apoyo = null, aparte = null, onChunk = () => {} } = {}) {
     if (kind === 'ask' && Date.now() - this.last > IDLE_MS) this.reset();
-    const ctl = this.ctl = new AbortController(), t0 = Date.now(), a = apoyo || this.alt;
+    const ctl = this.control(aparte), t0 = Date.now(), a = apoyo || this.alt;
     let timer, late = false, full = '', held = '', first = 0; let usado = 'su proveedor';
     const watch = (ms) => { clearTimeout(timer); timer = setTimeout(() => { late = true; ctl.abort(); }, ms); };
     try {

@@ -84,11 +84,9 @@ class Hotkeys extends ChordMachine {
     this.near = down.size > 0;
     const relevant = this.state !== 'idle' ? this.state !== 'dead' : !!(mode || all);
     this.update({ down, other: relevant ? this.otherPressed(this.state === 'idle') : false }, Date.now());
-    if (this.escEnabled) {
-      const esc = isDown(VK.ESCAPE);
-      if (esc && !this.escWas && !(Date.now() < this.quiet)) this.emit('escape');
-      this.escWas = esc;
-    }
+    const esc = isDown(VK.ESCAPE);
+    if (esc && !this.escWas && !(Date.now() < this.quiet)) { if (Date.now() - this.escAt < 500) this.emit('freno'); this.escAt = Date.now(); if (this.escEnabled) this.emit('escape'); } // dos veces seguidas: detiene todo
+    this.escWas = esc;
   }
   modifiersDown() { const { VK, isDown } = this.w; return [VK.SHIFT, VK.CONTROL, VK.MENU, VK.LWIN].some(isDown); }
 }

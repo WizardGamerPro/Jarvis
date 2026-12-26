@@ -1,0 +1,93 @@
+Jarvis
+Ultron
+Claude
+Claude Code | programador de Anthropic
+Anthropic
+OpenAI
+ChatGPT
+Skydive | app de OpenAI que maneja el computador por voz
+Freefall | programa libre en GitHub, alternativa a Skydive
+Gemini
+Copilot
+Perplexity
+Midjourney
+GitHub
+Docker
+Python
+JavaScript
+Arduino
+Raspberry Pi
+Google
+Google Chrome
+Google Drive
+Google Home
+Firefox
+Brave
+Gmail
+Outlook
+Microsoft Teams
+Microsoft Word
+Excel
+PowerPoint
+OneDrive
+Android
+iPhone
+iPad
+Bluetooth
+Wi-Fi
+YouTube
+YouTube Music
+Spotify
+Netflix
+Twitch
+TikTok
+Instagram
+Facebook
+WhatsApp
+Telegram
+Discord
+Zoom
+Reddit
+Pinterest
+LinkedIn
+Uber
+Rappi
+Airbnb
+Amazon
+PayPal
+Steam
+Steam Deck
+Epic Games
+Minecraft
+CurseForge | mods de Minecraft
+Fortnite
+Roblox
+Valorant
+League of Legends
+Call of Duty
+Cities Skylines
+PlayStation
+Xbox
+Nintendo Switch
+Photoshop
+Illustrator
+CapCut
+Canva
+Blender
+Audacity
+DaVinci Resolve
+Huawei
+Xiaomi
+Samsung
+Sony
+Lenovo
+NVIDIA
+Bohemian Rhapsody
+The Weeknd
+Coldplay
+Iron Man
+Marvel
+Avengers
+Spider-Man
+Star Wars
+Queen

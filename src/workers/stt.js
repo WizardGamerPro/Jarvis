@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const sherpa = require('sherpa-onnx-node');
 const intents = require('../main/intents'), { spoken } = require('../main/en');
-const { arbitrate } = require('./vote');
+const { arbitrate, difieren } = require('./vote'), nombres = require('../main/nombres');
 const port = process.parentPort;
 const send = (m) => port.postMessage(m);
 const M = path.join(__dirname, '..', '..', 'models');
@@ -72,15 +72,28 @@ function start(m) {
 }
 function finalize(ses) {
   if (!ses.seg) return;
-  const samples = join(ses.seg); ses.seg = null; ses.quiet = 0;
+  const samples = join(ses.seg), ya = ses.pronto; ses.seg = null; ses.quiet = 0; ses.pronto = null; if (ya) ya.usa = true;
   const seq = ses.seq++;
   ses.any = true; pending++;
   chain = chain.then(async () => {
-    let text = '', duda = false;
-    try { if (!ses.dead) text = await transcribe(samples, ses); duda = ses.mode === 'agente' && !!text && !intents.parse(text); } catch (e) { send({ t: 'error', msg: e.message }); }
+    let text = '', duda = false, dudoso = false;
+    try { if (!ses.dead) ({ text, duda, dudoso } = ya?.r || await oye(samples, ses)); } catch (e) { send({ t: 'error', msg: e.message }); }
     pending--;
-    if (ses.mode === 'clase') { if (text) send({ t: 'clase', text }); } else if (!ses.dead) send({ t: 'final', id: ses.id, seq, text, ...(duda ? { samples } : {}) }); // si no es una orden clara, quien interpreta podrá oírla
+    if (ses.mode === 'clase') { if (text) send({ t: 'clase', text }); } else if (!ses.dead) send({ t: 'final', id: ses.id, seq, text, ...(duda ? { samples, dudoso } : {}) }); // si no es una orden clara, quien interpreta podrá oírla
   });
+}
+/** duda: no es una orden clara. dudoso: es una orden, pero los dos oídos no coinciden en lo que hay que buscar o abrir. */
+async function oye(samples, ses) {
+  const text = await transcribe(samples, ses); if (ses.mode !== 'agente' || !text) return { text, duda: false, dudoso: false };
+  const acts = intents.parse(text); if (!acts) return { text, duda: true, dudoso: false };
+  const libre = acts.some((x) => typeof x.v === 'string' && x.v.length > 3 && intents.norm(text).includes(intents.norm(x.v)) && !nombres.conocido(x.v));
+  const dudoso = libre && !!arbiter && ['es', 'ambos'].includes(ses.lang) && samples.length < SR * 7 && difieren(text, await decode(samples, arbiter));
+  return { text, duda: dudoso, dudoso };
+}
+/** Transcribe ya en la pausa final, sin esperar a que se confirme el silencio; si sigue hablando, se descarta. Idea de Freefall (MIT). */
+function adelanta(ses) {
+  const p = ses.pronto = { r: null }, samples = join(ses.seg);
+  chain = chain.then(async () => { if (ses.dead || ses.pronto !== p && !p.usa) return; try { p.r = await oye(samples, ses); } catch { /* se repite al final */ } });
 }
 function partial(ses) {
   ses.partialBusy = true; ses.lastPartial = Date.now();
@@ -111,12 +124,12 @@ function audio(chunk, s) {
       continue;
     }
     s.seg.push(w);
-    s.quiet = on ? 0 : s.quiet + WIN / SR;
+    s.quiet = on ? 0 : s.quiet + WIN / SR; if (on) s.pronto = null; else if (s.mode === 'agente' && !s.pronto && s.quiet >= 0.3) adelanta(s);
     const len = (s.seg.length * WIN) / SR;
     if (s.quiet + 0.2 >= s.silence || (len > s.maxSeg * 0.7 && s.quiet > 0.05) || len > s.maxSeg) { finalize(s); di(false); }
   }
   s.rest = all.slice(i);
-  if (s.mode !== 'clase' && s.seg && !s.partialBusy && !pending && Date.now() - s.lastPartial > (s.gap || 800)) partial(s);
+  if (s.mode !== 'clase' && s.seg && !s.pronto && !s.partialBusy && !pending && Date.now() - s.lastPartial > (s.gap || 800)) partial(s);
 }
 function stop() {
   if (!s) return;

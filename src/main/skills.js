@@ -1,5 +1,5 @@
 'use strict';
-const complementos = require('./complementos');
+const complementos = require('./complementos'), intents = require('./intents');
 // Acciones que Gemini puede elegir. Todo lo que devuelve se valida aquí antes de tocar el PC.
 const S = (description, e) => ({ type: 'STRING', description, ...(e ? { enum: e } : {}) });
 const N = (description) => ({ type: 'NUMBER', description });
@@ -50,6 +50,9 @@ const DECLARATIONS = [
   fn('idioma_jarvis', 'Cambia el idioma en que hablas. Solo si pide que hables en otro idioma, no para traducir.', { idioma: S('Idioma; automatico: el que use el usuario', ['espanol', 'ingles', 'automatico']) }, ['idioma']),
   fn('brillo', 'Cambia el brillo de la pantalla.', { nivel: N('0 a 100'), cambio: N('Puntos: 15 sube, -15 baja') }),
   fn('silenciar', 'Silencia o reactiva el sonido del PC.', { activar: { type: 'BOOLEAN', description: 'true silencia' } }, ['activar']),
+  fn('navegar', 'Hace algo en internet por su cuenta en una ventana aparte, en segundo plano, sin usar el mouse: buscar un lugar y su horario, abrir su página o su menú, encontrar algo y mostrarlo, comparar precios, jugar un juego del navegador. Llámala una vez por cada encargo distinto: varias trabajan a la vez, y puedes llamar otras herramientas en el mismo turno. No sirve para sitios donde haga falta la cuenta del usuario (eso es pilotar).', { tarea: S('El encargo completo de esa tarea, con todos sus detalles') }, ['tarea']),
+  fn('calcular', 'Dice el resultado de una cuenta. Úsala cuando la cuenta viene junto con otros encargos.', { cuenta: S('Solo números y + - * / ( ), con punto decimal: "326000/42.64"') }, ['cuenta']),
+  fn('tareas', 'Consulta o controla las tareas en segundo plano (navegar).', { accion: S('Acción; todo: cancela todas', ['estado', 'pausa', 'sigue', 'cancela', 'todo']), cual: S('De cuál habla: "restaurante", "juego"') }, ['accion']),
   fn('pilotar', 'Hace trabajos de varios pasos por su cuenta: investiga, descarga archivos, los ordena en carpetas y maneja con mouse y teclado cualquier aplicación o página ("descarga este mod y ponlo en su carpeta", "abre la calculadora y suma 12 y 30", "ve pasando estas páginas"). Úsala siempre que haya que HACER algo dentro de un programa o encadenar pasos, y también cuando diga "sigue", "continúa" o "hazlo" sobre un trabajo así. Para una sola acción prefiere la herramienta que la haga.', { tarea: S('La petición completa, con todos los datos e indicaciones que ya dio en la conversación'), continuar: { type: 'BOOLEAN', description: 'true si es seguir, corregir o ampliar el último trabajo del piloto' } }, ['tarea']),
   fn('poner_musica', 'Busca y reproduce en Spotify una canción, un álbum, un artista, un género o una lista.', { que: S('Qué poner, corregido y con el artista si lo dijo o lo sabes: "Highway to Hell AC/DC", "Iron Man soundtrack Ramin Djawadi"') }, ['que']),
   fn('musica', 'Controla lo que está sonando.', { accion: S('Acción', ['pausar_o_reanudar', 'siguiente', 'anterior']) }, ['accion']),
@@ -105,6 +108,9 @@ const MAP = {
   investigar: (x) => str(x.tema) && { a: 'investigar', v: str(x.tema, 400) },
   informe: (x) => ['abrir', 'lista', 'agrandar', 'volver', 'cerrar'].includes(x.accion) && { a: 'informe', que: x.accion, v: str(x.cual, 120) },
   clase: (x) => ['empezar', 'terminar', 'preguntar'].includes(x.accion) && { a: 'clase', que: x.accion, v: str(x.accion === 'preguntar' ? x.pregunta : x.nombre, 300) },
+  navegar: (x) => str(x.tarea) && { a: 'navegar', v: str(x.tarea, 1200) },
+  calcular: (x) => { const r = intents.parse(str(x.cuenta, 200))?.[0]; return r?.a === 'calculo' && r; },
+  tareas: (x) => ['estado', 'pausa', 'sigue', 'cancela', 'todo'].includes(x.accion) && { a: 'tareas', que: x.accion, cual: str(x.cual, 80) },
   pilotar: (x) => str(x.tarea) && { a: 'piloto', v: str(x.tarea, 1500), sigue: x.continuar === true },
   poner_musica: (x) => str(x.que) && { a: 'musica', v: str(x.que, 120) },
   buscar_web: (x) => str(x.texto) && { a: 'buscar', v: str(x.texto, 200), sitio: oneOf(x.sitio, SITIOS) || 'google' },

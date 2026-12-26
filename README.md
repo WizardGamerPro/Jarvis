@@ -23,6 +23,7 @@
 | “Modo clase de anatomía” | Transcribe la clase y al final deja un Word con resumen y tareas |
 | “¿Qué tengo mañana?” | Lee sus calendarios, sin cambiar nada |
 | “¿Qué significa este error?” | Mira la pantalla en ese momento y se lo explica |
+| “Busca un restaurante italiano, dime su horario y calcula 326 entre 42” | Hace cada encargo por separado, a la vez, en ventanas propias |
 | “Descarga este mod con sus librerías” | Hace un plan, investiga, descarga y copia, pidiendo permiso |
 
 <details>
@@ -39,6 +40,8 @@
 - **Memoria:** recuerda lo que usted le pide recordar, y lo olvida cuando se lo pide.
 - **Dos idiomas:** contesta en español o en inglés, según le hablen.
 - **Páginas web:** usted describe la página o la aplicación, por largo que sea el pedido, y la entrega en un solo archivo ya probado.
+- **Tareas en segundo plano:** hasta cuatro a la vez, sin tocar su mouse. Pregúntele “¿en qué vas?”, páuselas o cancélelas. Navegan sin sus cuentas y nunca pagan.
+- **El mundo en vivo:** aviones, sismos, satélites y cohetes en un globo 3D, si instala aparte [God's Eye View](src/complementos/mundo/LEEME.md).
 - **Agentes de apoyo:** con claves gratuitas de OpenRouter o Groq, otros modelos ayudan cuando Gemini falla. No reciben su pantalla ni sus archivos.
 - **Google Home:** enciende y apaga luces y enchufes a través de Jarvis en el teléfono Android.
 - **Sus propias funciones:** puede conectarlo a otras direcciones web o a otro proveedor de inteligencia artificial.
@@ -111,6 +114,8 @@ De fábrica, Jarvis conversa sin internet. Si usted activa Gemini:
 | Una clase transcrita | El audio no sale ni se guarda; Google recibe el texto para los apuntes, salvo que diga “en privado” |
 | Lo que encuentra en su correo y sus calendarios | Nunca va a Gemini |
 | La ventana que maneja el piloto | Google recibe la imagen, nunca con una contraseña a la vista |
+| Las páginas que abre una tarea en segundo plano | Google recibe su texto y, a veces, su imagen |
+| Una pregunta al globo | Los servicios de mapas y datos reciben el lugar que diga o, si no dice ninguno, su ciudad; Google recibe los datos para contestarle |
 
 El clima, las noticias y las búsquedas consultan internet cuando usted los pide. Si activa una voz de Fish Audio, ese servicio recibe el texto de lo que Jarvis dice.
 
@@ -130,6 +135,7 @@ Necesita Windows 10 u 11 y unos 3,7 GB libres mientras instala; al terminar ocup
 | <kbd>Ctrl izq</kbd> + <kbd>Alt izq</kbd> | Pedir algo o conversar |
 | <kbd>Ctrl izq</kbd> + <kbd>Mayús izq</kbd> | Dictar donde esté el cursor |
 | <kbd>Esc</kbd> | Cancelar |
+| <kbd>Esc</kbd> dos veces | Detener todas las tareas |
 
 **Se actualiza cuando usted quiere.** Jarvis avisa si hay una versión nueva y espera a que le diga “actualízate”. Cada versión va firmada, y si la nueva no arranca, vuelve sola a la anterior.
 
@@ -139,6 +145,7 @@ Necesita Windows 10 u 11 y unos 3,7 GB libres mientras instala; al terminar ocup
 |---|---|
 | `src/main` | Órdenes, asistente, piloto, cuentas y actualizaciones |
 | `src/ui` | Ventanas, holograma y animaciones |
+| `src/complementos` | Funciones añadidas, como el globo |
 | `src/workers` | Voz, reconocimiento y modelo de conversación |
 | `docs` | Las imágenes de esta página |
 

@@ -32,6 +32,7 @@ clic N                      (también: doble N)
 punto X Y "qué es"          (clic por vista, con X e Y de 0 a 1000 sobre la imagen; solo si lo que buscas no está en la lista)
 escribir N "texto"          (pone el cursor en el control N y escribe; sin N, donde esté el cursor)
 tecla X                     (solo estas: intro, tab, escape, espacio, suprimir, retroceso, arriba, abajo, izquierda, derecha, inicio, fin, repag, avpag, ctrl+a, ctrl+c, ctrl+v, ctrl+x, ctrl+z, ctrl+f, ctrl+l, ctrl+t, ctrl+n, ctrl+s, ctrl+tab, alt+izquierda)
+teclas "abajo abajo izquierda"  (varias seguidas, hasta 20)
 desplazar abajo | desplazar arriba
 esperar
 
@@ -137,10 +138,12 @@ class Eyes {
   close() { this.p.kill(); }
 }
 
+/** `teclas "abajo abajo izquierda"` → una orden por tecla, o null. */
+function teclas(l) { const m = l.trim().match(/^\W*teclas\s+"?([\p{L}+ ,]+?)"?\W*$/iu), t = m && norm(m[1]).split(/[ ,]+/).filter(Boolean).slice(0, 20); return t?.length && t.every((k) => KEYS[k]) ? t.map((v) => ({ c: 'tecla', v })) : null; }
 /** Las órdenes hasta la primera que no se entiende: lo que sigue contaba con ella (tras "tecla win", el texto caería en la ventana equivocada). */
 function ordenes(out) {
   const list = [];
-  for (const l of out.split('\n')) { const x = parse(l); if (x) list.push(x); else if (/^[`\-*\s]*(?:clic|doble|punto|escribir|tecla|abrir|ventana|desplazar|esperar|leer|buscar|descargar|carpeta|crear|copiar|ejecutar|plan|nota|preguntar)\s+["\d\p{L}#]/u.test(l) && !/[.:]\s*$/.test(l)) return { list, mala: l.trim().slice(0, 80) }; }
+  for (const l of out.split('\n')) { const varias = teclas(l); if (varias) { list.push(...varias); continue; } const x = parse(l); if (x) list.push(x); else if (/^[`\-*\s]*(?:clic|doble|punto|escribir|tecla|abrir|ventana|desplazar|esperar|leer|buscar|descargar|carpeta|crear|copiar|ejecutar|plan|nota|preguntar)\s+["\d\p{L}#]/u.test(l) && !/[.:]\s*$/.test(l)) return { list, mala: l.trim().slice(0, 80) }; }
   return { list, mala: '' };
 }
 
@@ -171,7 +174,13 @@ async function drive(d, state) {
   /** Una aplicación que está cargando puede dejar al lector esperando: se le da otra oportunidad con un lector nuevo. */
   const mira = async () => { try { return await eyes.ask('mira'); } catch (e) { if (!e.colgada) throw e; d.show('esperando a que la aplicación responda'); if (!d.eyes) eyes = new Eyes(); await sleep(3000); return eyes.ask('mira'); } };
   const rest = async (ms) => { for (let i = 0; i < ms; i += 40) { if (!await ok()) return false; await sleep(40); } return ok(); };
-  const glide = async (x, y) => { const a = hands.pos(); for (let i = 1; i <= 12; i++) { if (!await ok()) return false; if (pausa) return true; const k = i / 12, e = k * k * (3 - 2 * k); home = { x: Math.round(a.x + (x - a.x) * e), y: Math.round(a.y + (y - a.y) * e) }; hands.move(home.x, home.y); await sleep(14); } return ok(); };
+  /** En vez de una pausa fija, sigue en cuanto la ventana cambia y se queda quieta; sin foto, pausa corta. */
+  const asienta = async (rect) => {
+    if (!d.foto || !huella) return rest(450); let h = huella, cambio = false; const t = Date.now();
+    while (Date.now() - t < 1000) { if (!await rest(60)) return false; const f = (await d.foto(rect).catch(() => null))?.huella; if (!f) return rest(350); const dif = difieren(f, h); if (dif >= 1.2) cambio = true; else if (cambio) return true; h = f; }
+    return ok();
+  };
+  const glide = async (x, y) => { const a = hands.pos(); for (let i = 1; i <= 7; i++) { if (!await ok()) return false; if (pausa) return true; const k = i / 7, e = k * k * (3 - 2 * k); home = { x: Math.round(a.x + (x - a.x) * e), y: Math.round(a.y + (y - a.y) * e) }; hands.move(home.x, home.y); await sleep(10); } return ok(); };
   const hecho = (t) => { st.done.push(t); d.paso?.(t); }, pide = (cmd, what, v, it) => ({ ask: what, where: v?.title, state: { ...st, approved: { cmd, what, hwnd: v?.hwnd, name: it ? it.name : null, k: it?.k } } });
   const consulta = async (cmd) => {
     const que = `${cmd.c} "${cmd.v.slice(0, 200)}"${cmd.a ? ` en "${cmd.a.slice(0, 200)}"` : ''}`;
@@ -270,25 +279,25 @@ async function drive(d, state) {
           const name = await d.open(cmd.v); if (!name) { hecho(`no encontré "${cmd.v}"`); break; }
           let salio = false; for (let i = 0; i < 20 && !salio; i++) { if (!await rest(400)) return null; salio = (await eyes.ask('foco')).hwnd !== v.hwnd; }
           hecho(label + (salio ? '' : ': pedido, pero no ha aparecido una ventana nueva. Si no es la que ya ves, usa esperar; no lo abras otra vez'));
-          if (!await rest(900)) return null; break;
+          if (!await rest(400)) return null; break;
         }
         if (cmd.c === 'ventana') { const r = await eyes.ask('ventana ' + cmd.v.replace(/[\r\n]+/g, ' ')); hecho(r.no ? `no hay una ventana "${cmd.v}"` : r.ok ? label : `Windows no dejó pasar a "${cmd.v}"`); if (!await rest(500)) return null; break; }
         if (it || pt) {
           const p = pt || await eyes.ask('punto ' + cmd.n); if (p.no) { hecho(`"${it.name}" ya no está disponible`); break; }
           if (!await glide(p.x, p.y)) return null;
           if (pausa) { hecho(MOVIO); break; }
-          hands.click(cmd.doble); if (!await rest(cmd.c === 'escribir' ? 200 : 450)) return null;
+          hands.click(cmd.doble); if (!await rest(cmd.c === 'escribir' ? 120 : 160)) return null;
           if (cmd.c === 'escribir') { at = await eyes.ask('foco'); if (at.hwnd !== v.hwnd) { hecho('la ventana activa cambió'); break; } const g = judge(cmd, at, d.ownPid); if (g.no) return { say: `Me detengo: ${g.no}%.` }; if (g.skip) { hecho(g.skip); break; } }
           if (pausa) { hecho(MOVIO); break; } // el foco pudo cambiar
         }
         if (cmd.c === 'escribir') await hands.type(SAFE_ENTER.test(at.proc) ? cmd.v : cmd.v.replace(/\s*\n\s*/g, ' ')); // un salto de línea podría enviar un formulario
         if (cmd.c === 'tecla') await hands.keys(KEYS[cmd.v]);
         if (cmd.c === 'desplazar') { if (v.rect && !await glide(Math.round(v.rect[0] + v.rect[2] / 2), Math.round(v.rect[1] + v.rect[3] / 2))) return null; for (let i = 0; i < 5; i++) { hands.wheel(cmd.v === 'abajo' ? -1 : 1); await sleep(30); } }
-        hecho(label); antes = true; if (!await rest(250)) return null;
+        hecho(label); antes = true; if (!await rest(80)) return null;
       }
-      if (mirar && !await rest(350)) return null;
+      if (mirar && !await (antes ? asienta(v.rect) : rest(150))) return null;
     }
     return { say: 'Hago una pausa%: la tarea es larga. Diga continúa y sigo donde iba.' };
   } catch (e) { if (e.colgada) return { say: 'Esa aplicación no responde%. Cuando termine de cargar, diga continúa y sigo.' }; throw e; } finally { if (!d.eyes) eyes.close(); }
 }
-module.exports = { PROMPT, parse, judge, describe, drive, dominio, Eyes };
+module.exports = { PROMPT, parse, judge, describe, drive, dominio, Eyes, teclas };
