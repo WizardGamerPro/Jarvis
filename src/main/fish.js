@@ -1,7 +1,7 @@
 'use strict';
 // Voces en línea de Fish Audio. Solo recibe el texto que Jarvis va a decir; si algo falla, quien llama usa la voz local.
 const fs = require('fs');
-const RATE = 24000, MODEL = 's3-pro-free'; // sin costo, con límite de uso razonable
+const RATE = 24000, MODEL = 's2.1-pro-free'; // sin costo; s3-pro-free tardaba 21-27 s por frase y este 1-2 s (dic 27). Medir con: electron dev/fish-real
 
 class Fish {
   /** crypto: { encrypt(texto) → Buffer, decrypt(Buffer) → texto } */
@@ -43,8 +43,9 @@ class Fish {
     return { id, name: v.title };
   }
   abort() { this.ctl.abort(); this.ctl = new AbortController(); }
-  async synth(text, voice, speed) {
-    const k = `${voice}|${speed}|${text}`, hit = this.cache.get(k);
+  // shortcut: siempre a velocidad normal, los modelos gratis responden 400 a cualquier otra; pasarla en prosody si algún día se usa uno de pago.
+  async synth(text, voice) {
+    const k = `${voice}|${text}`, hit = this.cache.get(k);
     if (hit) { this.cache.delete(k); this.cache.set(k, hit); return { ...hit, samples: hit.samples.slice() }; }
     const stop = this.ctl.signal, signal = AbortSignal.any([stop, AbortSignal.timeout(this.maxMs)]);
     try {
@@ -52,7 +53,7 @@ class Fish {
       const ask = () => fetch(this.base + '/v1/tts', {
         method: 'POST', signal,
         headers: { authorization: 'Bearer ' + this.key, 'content-type': 'application/json', model: MODEL },
-        body: JSON.stringify({ text: text.replace(/[[\]<>|]/g, ' '), reference_id: voice, format: 'pcm', sample_rate: RATE, latency: 'balanced', prosody: { speed } }),
+        body: JSON.stringify({ text: text.replace(/[[\]<>|]/g, ' '), reference_id: voice, format: 'pcm', sample_rate: RATE, latency: 'balanced' }),
       });
       // Un tropiezo de red, del servicio o de exceso de peticiones se reintenta una vez antes de pasar a la voz local.
       let r = await ask().catch((e) => { if (signal.aborted) throw e; return null; });

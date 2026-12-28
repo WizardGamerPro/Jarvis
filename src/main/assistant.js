@@ -1166,7 +1166,7 @@ class Assistant {
     const local = () => (this.tts.running ? this.tts.send({ t: 'say', id: s.id, n, text: clean, voice: eng ? c.vozIngles : s.voz || c.voz, speed: speed }) : this.onTts({ t: 'error', id: s.id, n, msg: 'voz local no disponible' }));
     if (c.hablar && clean && s.fish && !(s.voz && !eng)) {
       // Dos frases a la vez como mucho, y siempre en orden. Si una falla, el resto de la respuesta sigue con la voz local.
-      const job = Promise.resolve(s.jobs.at(-2)).then(() => (this.speech === s && s.fish ? this.fish.synth(clean, (this.english && es && cfg.vozFish(c, false)) || s.fish, speed) : null)).catch(() => null);
+      const job = Promise.resolve(s.jobs.at(-2)).then(() => (this.speech === s && s.fish ? this.fish.synth(clean, (this.english && es && cfg.vozFish(c, false)) || s.fish) : null)).catch(() => null);
       s.jobs.push(job);
       s.out = s.out.then(async () => {
         const a = await job;
