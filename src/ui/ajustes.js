@@ -8,7 +8,7 @@ const set = (patch) => api.invoke('set', patch);
 
 // ---------- Navegación ----------
 function go(id) {
-  $$('nav button').forEach((b) => b.classList.toggle('sel', b.dataset.s === id));
+  $$('nav button').forEach((b) => { const si = b.dataset.s === id; b.classList.toggle('sel', si); if (si) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $$('section').forEach((s) => s.classList.toggle('sel', s.id === id));
   $('main').scrollTop = 0;
   if (id === 'historial') history();
@@ -86,7 +86,7 @@ function routines(list) {
 $('#rutinaNueva').onclick = () => set({ rutinas: [...cfg.rutinas, { id: 'r' + Date.now(), nombre: cfg.rutinas.some((r) => r.nombre === 'Buenas noches') ? 'Mi rutina' : 'Buenas noches', programada: false, hora: '22:00', dias: [0, 1, 2, 3, 4, 5, 6], lugar: '', partes: ['clima'], ordenes: [] }] });
 
 // Lección: el usuario repite los nombres y lee un poco; Jarvis aprende cómo los dice.
-let enLeccion = false; const NOMBRES = { JARVIS: 'Jarvis', ULTRON: 'Hey Ultron' };
+let enLeccion = false; const NOMBRES = { JARVIS: 'Jarvis', ULTRON: 'Hey Ultron', VISION: 'Hey Vision' };
 const leccion = async (v) => { const hay = await api.invoke('leccion', v); $('#leccionOlvida').hidden = !hay; if (!enLeccion) $('#leccionBoton').textContent = hay ? 'Volver a entrenar' : 'Entrenar'; };
 $('#leccionBoton').onclick = () => { enLeccion = !enLeccion; $('#leccionBoton').textContent = 'Cancelar'; $('#leccion').textContent = enLeccion ? 'Preparando el detector…' : 'Lección cancelada.'; leccion(enLeccion ? 'empieza' : 'cancela'); };
 $('#leccionOlvida').onclick = () => { enLeccion = false; $('#leccion').textContent = 'Olvidado. Solo queda el detector de fábrica.'; leccion('cancela').then(() => leccion('olvida')); };
@@ -114,7 +114,7 @@ $$('[data-atajo]').forEach((b) => { b.onclick = () => {
 $('#atajosFabrica').onclick = () => set({ atajoAgente: null, atajoDictado: null }); // null no es válido: vuelven los de fábrica
 const combo = (box, t) => box.replaceChildren(...t.split(' + ').flatMap((x, i) => [...(i ? [el('i', '', '+')] : []), el('kbd', '', x)]));
 
-function paint(c) {
+function paint(c) { $('.brand b').textContent = c.nombre;
   cfg = c; routines(c.rutinas); funcionesPropias(c.funciones); carpetas(c); conversation();
   combo($('#comboAgente'), c.teclas.agente); combo($('#comboDictado'), c.teclas.dictado); $('#comboCirculo').textContent = c.teclas.circulo;
   $('#atajoAgenteTxt').textContent = c.teclas.agente; $('#atajoDictadoTxt').textContent = c.teclas.dictado;

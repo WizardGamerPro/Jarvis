@@ -131,12 +131,7 @@ $t=if($env:J_V){[int]$env:J_V}else{[int]$b+[int]$env:J_D}; $t=[Math]::Max(5,[Mat
 $m=Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | Select-Object -First 1
 [void](Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{Timeout=[uint32]1;Brightness=[byte]$t}); $t`, { J_V: v == null ? '' : String(v), J_D: String(d || 0) }));
 }
-async function battery() {
-  const o = await ps('$b=Get-CimInstance Win32_Battery | Select-Object -First 1; if($b){"$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)"}');
-  if (!o) return null;
-  const [pct, st] = o.split('|').map(Number);
-  return { pct: Math.min(100, pct), charging: st !== 1 && st !== 4 && st !== 5 };
-}
+async function battery() { return w.bateria(); }
 function cpuTimes() { return os.cpus().reduce((a, c) => { const t = c.times; a.idle += t.idle; a.all += t.user + t.nice + t.sys + t.irq + t.idle; return a; }, { idle: 0, all: 0 }); }
 async function usage() {
   const a = cpuTimes(); await sleep(600); const b = cpuTimes();
@@ -161,6 +156,13 @@ function addNote(text) {
   fs.appendFileSync(NOTES, `- ${d.toLocaleDateString('es-CO')} ${d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })} — ${text[0].toUpperCase()}${text.slice(1)}\n`, 'utf8');
 }
 const readNotes = () => { try { return fs.readFileSync(NOTES, 'utf8').split('\n').filter(Boolean).map((l) => l.replace(/^- .*? — /, '')); } catch { return []; } };
-async function openNotes() { if (!fs.existsSync(NOTES)) fs.writeFileSync(NOTES, '', 'utf8'); await shell.openPath(NOTES); }
+/** Los textos se abren con Notepad++ si está instalado; si no, con lo que Windows tenga asignado. Devuelve '' o el error, como shell.openPath. */
+async function abreArchivo(f) {
+  if (!/\.(?:txt|md)$/i.test(f)) return shell.openPath(f);
+  const { execFile, spawn } = require('child_process'), sal = await new Promise((ok) => { execFile('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Notepad++', '/v', 'DisplayIcon'], { windowsHide: true, timeout: 5000 }, (e, s) => ok(e ? '' : s)); });
+  const exe = sal.match(/REG_SZ\s+(.+?\.exe)/i)?.[1]; if (!exe || !fs.existsSync(exe)) return shell.openPath(f);
+  return new Promise((ok) => { const p = spawn(exe, [f], { detached: true, stdio: 'ignore' }); p.on('error', () => ok(shell.openPath(f))); p.on('spawn', () => { p.unref(); ok(''); }); });
+}
+async function openNotes() { if (!fs.existsSync(NOTES)) fs.writeFileSync(NOTES, '', 'utf8'); await abreArchivo(NOTES); }
 
-module.exports = { here: (log) => ubicacion.here(ps, require('./web').get, log), playSpotify: (q) => spotify.play(ps, q), ON_DISK, score, w, sleep, refreshApps, findApp, destino, conocido, open, closeApp, search, brightness, battery, system, usage, power, lock, addNote, readNotes, openNotes, wordsToNumbers, appCount: () => apps.length };
+module.exports = { here: (log) => ubicacion.here(ps, require('./web').get, log), playSpotify: (q) => spotify.play(ps, q), ON_DISK, score, w, sleep, refreshApps, findApp, destino, conocido, open, closeApp, search, brightness, battery, system, usage, power, lock, addNote, readNotes, openNotes, abreArchivo, wordsToNumbers, appCount: () => apps.length };

@@ -5,9 +5,9 @@ const RATE = 24000, MODEL = 's2.1-pro-free'; // sin costo; s3-pro-free tardaba 2
 
 class Fish {
   /** crypto: { encrypt(texto) → Buffer, decrypt(Buffer) → texto } */
-  constructor({ file, crypto, log = () => {}, base = 'https://api.fish.audio', maxMs = 15000, isOnline = () => true }) {
-    Object.assign(this, { file, crypto, log, base, maxMs, isOnline });
-    this.error = null; this.pausedUntil = 0; this.ctl = new AbortController(); this.cache = new Map(); this.key = '';
+  constructor({ file, crypto, log = () => {}, base = 'https://api.fish.audio', maxMs = 15000, primeroMs = 6000, isOnline = () => true }) {
+    Object.assign(this, { file, crypto, log, base, maxMs, primeroMs, isOnline });
+    this.colgadas = 0; this.error = null; this.pausedUntil = 0; this.ctl = new AbortController(); this.cache = new Map(); this.key = '';
     try { this.key = crypto.decrypt(fs.readFileSync(file)); } catch { /* sin clave guardada, o de otro usuario de Windows */ }
   }
   get hasKey() { return !!this.key; }
@@ -44,10 +44,11 @@ class Fish {
   }
   abort() { this.ctl.abort(); this.ctl = new AbortController(); }
   // shortcut: siempre a velocidad normal, los modelos gratis responden 400 a cualquier otra; pasarla en prosody si algún día se usa uno de pago.
-  async synth(text, voice) {
+  /** onTrozo(samples): la frase según va llegando, para empezar a hablar sin esperarla entera (0,4 s en vez de 2,4 s en una larga). */
+  async synth(text, voice, onTrozo) {
     const k = `${voice}|${text}`, hit = this.cache.get(k);
     if (hit) { this.cache.delete(k); this.cache.set(k, hit); return { ...hit, samples: hit.samples.slice() }; }
-    const stop = this.ctl.signal, signal = AbortSignal.any([stop, AbortSignal.timeout(this.maxMs)]);
+    const stop = this.ctl.signal, mudo = new AbortController(), signal = AbortSignal.any([stop, mudo.signal, AbortSignal.timeout(this.maxMs)]), reloj = setTimeout(() => mudo.abort(new DOMException('', 'TimeoutError')), this.primeroMs); // sin primer sonido a tiempo, habla la voz local
     try {
       if (!this.available()) throw new Error('Fish Audio en pausa.');
       const ask = () => fetch(this.base + '/v1/tts', {
@@ -59,16 +60,25 @@ class Fish {
       let r = await ask().catch((e) => { if (signal.aborted) throw e; return null; });
       if (!r || r.status === 429 || r.status >= 500) { await new Promise((ok) => setTimeout(ok, Math.min(1000, this.maxMs / 4))); r = await ask(); }
       if (!r.ok) throw this.failure(r.status);
-      const b = Buffer.from(await r.arrayBuffer()), samples = new Float32Array(b.length >> 1);
+      const aMuestras = (b) => { const s = new Float32Array(b.length >> 1); for (let i = 0; i < s.length; i++) s[i] = b.readInt16LE(i * 2) / 32768; return s; };
+      const todo = []; let cola = Buffer.alloc(0), dicho = false;
+      for await (const p of r.body) {
+        clearTimeout(reloj); todo.push(Buffer.from(p)); if (!onTrozo) continue;
+        cola = Buffer.concat([cola, p]); if (cola.length < RATE * (dicho ? 0.6 : 1)) continue; // medio segundo para empezar; luego, de a 0,3 s
+        const s = aMuestras(cola); let n = s.length; for (let i = s.length - 1, m = Infinity; i > s.length - RATE / 40; i--) if (Math.abs(s[i]) < m) { m = Math.abs(s[i]); n = i; } // se corta donde casi no hay sonido, para que la unión no se oiga
+        cola = cola.subarray(n * 2); dicho = true; onTrozo(s.slice(0, n));
+      }
+      const b = Buffer.concat(todo), samples = aMuestras(b); this.colgadas = 0;
       if (samples.length < RATE / 20) throw new Error('Fish Audio no devolvió audio.');
-      for (let i = 0; i < samples.length; i++) samples[i] = b.readInt16LE(i * 2) / 32768;
+      if (dicho) onTrozo(aMuestras(cola), true);
       const out = { samples, sampleRate: RATE };
       if (text.length < 80) { this.cache.set(k, { ...out, samples: samples.slice() }); if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value); }
       return out;
     } catch (e) {
-      if (!stop.aborted) { if (e.kind === 'clave') this.error = e.message; if (e.kind === 'limite') this.pausedUntil = Date.now() + 60000; this.log('voz en línea: ' + (e.name === 'TimeoutError' ? 'tardó demasiado' : e.message) + '; sigue la voz local'); }
+      if (!stop.aborted) { if (e.kind === 'clave') this.error = e.message; if (e.kind === 'limite' || (e.name === 'TimeoutError' && ++this.colgadas > 1)) this.pausedUntil = Date.now() + 60000; // dos colgadas seguidas: no hacer esperar en cada respuesta
+        this.log('voz en línea: ' + (e.name === 'TimeoutError' ? 'tardó demasiado' : e.message) + '; sigue la voz local'); }
       throw e;
-    }
+    } finally { clearTimeout(reloj); }
   }
 }
 module.exports = { Fish };

@@ -1,5 +1,5 @@
 'use strict';
-// Detecta «Jarvis», «Hey Jarvis», «Ok Jarvis» y también «Hey Ultron» y «Ok Ultron» (palabras.txt; «Ultron» solo se confunde con «electrones» u «otro») dentro del PC (sherpa-onnx, el mismo modelo que el celular). No envía audio.
+// Detecta «Jarvis», «Hey Jarvis», «Ok Jarvis» y también «Hey» u «Ok» con Ultron o Vision (palabras.txt; «Ultron» solo se confunde con «electrones» u «otro») dentro del PC (sherpa-onnx, el mismo modelo que el celular). No envía audio.
 const path = require('path');
 const sherpa = require('sherpa-onnx-node');
 const { Oyente } = require('../main/voz-propia');

@@ -7,7 +7,7 @@ const QUE = ['ver', 'aviones', 'vuelo', 'militares', 'sismos', 'incendios', 'cic
 function pregunta({ que, lugar, nombre }) {
   const area = lugar ? { area: { place: lugar } } : {}, sitio = { location: { place: lugar } };
   switch (que) {
-    case 'aviones': return ['aircraft_in_area', { ...area, limit: 12 }];
+    case 'aviones': return ['aircraft_in_area', { ...area, airborne_only: true, limit: 12 }];
     case 'vuelo': return ['find_aircraft', { callsign: nombre.replace(/[^a-z0-9]/gi, '').toUpperCase(), limit: 3 }];
     case 'sismos': return ['get_earthquakes', { ...area, limit: 8 }]; case 'incendios': return ['get_active_fires', { ...area, limit: 8 }]; case 'ciclones': return ['get_cyclones', area]; case 'lanzamientos': return ['get_recent_launches', { limit: 5 }];
     case 'satelites': return ['satellites_overhead', { ...sitio, group: 'visual', limit: 8 }]; case 'paso': return ['next_satellite_pass', { ...sitio, ...(nombre ? { satellite: nombre } : {}) }]; case 'resumen': return ['situation_brief', area]; case 'camaras': return ['find_cctv_cameras', { ...area, limit: 5 }];
@@ -25,7 +25,7 @@ const actos = ({ str, oneOf }) => ({
   mundo: (x) => { const que = oneOf(x.que, QUE), nombre = str(x.nombre, 60) || ''; if (!que || que === 'vuelo' && nombre.length < 2) return false; return { a: 'mundo', que, lugar: str(x.lugar, 120) || '', nombre, ver: !!x.mostrar || que === 'ver', v: str(x.pregunta, 500) || que }; },
 });
 const reglas = () => [
-  [/^(?:abre|abreme|muestra|muestrame|open|show)(?: me)?(?: (?:el|the))? (?:god ?'?s eye(?: view)?|gods eye(?: view)?|ojo de dios|globo(?: 3d| terraqueo)?|globe)$/, () => ({ a: 'mundo', que: 'ver', lugar: '', nombre: '', ver: true, v: 'abre el globo' })],
+  [/^(?:abre|abreme|muestra|muestrame|open|show)(?: me)?(?: (?:el|the))? (?:god ?'?s eye(?: view)?|gods eye(?: view)?|god'?s? ?(?:side|sight|ice)|ojo de dios|globo(?: 3d| terraqueo)?|globe)$/, () => ({ a: 'mundo', que: 'ver', lugar: '', nombre: '', ver: true, v: 'abre el globo' })],
   [/^(?:cierra|close)(?: (?:el|the))? (?:god ?'?s eye(?: view)?|gods eye(?: view)?|ojo de dios|globo|globe)$/, () => ({ a: 'mundo', que: 'cerrar' })],
 ];
 const en = [
@@ -34,17 +34,20 @@ const en = [
 ];
 /** Si pide verlo, se abre aunque el modelo olvide marcarlo. */
 const VER = /\b(?:muestra\w*|muestre\w*|mostrar\w*|ensena\w*|abre\w*|quiero ver\w*|dejame ver\w*|verl[oa]s?|show|open|let me see)\b/;
+/** El globo da metros por segundo; convertirlos aquí evita que el modelo los lea como kilómetros por hora. */
+const enKmh = (x) => (Array.isArray(x) ? x.map(enKmh) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => { const kmh = /_mps$/.test(k); return [kmh ? k.replace(/_mps$/, '_kmh') : k, !kmh ? enKmh(v) : typeof v === 'number' ? Math.round(v * 3.6) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, typeof b === 'number' && a !== 'count' ? Math.round(b * 3.6) : b])) : v]; })) : x);
 async function mundo(j, act, alive = () => true) {
   const g = j.globo; if (act.que === 'cerrar') { g.cierra(); return j.h('Cerrado%.'); } if (!g.instalado) return j.h('El globo no está instalado%.');
   j.view('thinking', { text: act.v, sub: 'mirando el mundo' });
+  if (act.que === 'ver' && !g.va) g.espera?.(); // tarda en encender: que se vea que va en camino
   try {
     let { lugar } = act;
     if (!lugar && !MUNDIAL.includes(act.que) && !['vuelo', 'ver'].includes(act.que)) { const c = await j.city(); lugar = c?.name || c || ''; if (!alive()) return null; if (!lugar) return { say: j.h('¿De qué lugar%?'), listen: true, followup: (t) => [{ ...act, lugar: t.replace(/[.¿?¡!]/g, '').trim() }] }; }
     const [n, a] = pregunta({ ...act, lugar }), r = await g.consulta(n, a); if (!alive()) return null;
     if ((act.ver || VER.test(require('../../main/intents').norm(j.lastText || ''))) && r.url) g.muestra(r.url); if (n === 'show_in_gods_eye_view') return j.h('Aquí tiene el globo%.');
     if (!j.useOnline) return r.resumen; // en inglés, pero es el dato
-    return await j.speakOnline('read', `Ahora son las ${new Date().toLocaleString('es-CO', { dateStyle: 'full', timeStyle: 'short' })}, hora del usuario (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Petición: ${act.v}\n\nResponde de viva voz con estos datos en vivo, en una a tres frases. Las horas vienen en UTC: dilas en la hora del usuario. Redondea las cifras y pasa la velocidad a kilómetros por hora. Nombra la aerolínea si reconoces el código; no leas coordenadas ni códigos internos. Si dicen que se contó en un recuadro, di «alrededor de». Si los datos no bastan, dilo.\n<datos>\n${r.resumen}\n${JSON.stringify(r.datos).slice(0, 6000)}\n</datos>`, { max: 300, note: `(Miré el globo en vivo) ${act.v}` }, alive, () => r.resumen);
-  } catch (e) { j.log('mundo: ' + e.message); return alive() ? j.h(e.clave ? 'Para eso el globo necesita una clave gratuita que aún no tiene%.' : 'No pude consultar el globo ahora mismo%.') : null; }
+    return await j.speakOnline('read', `Ahora son las ${new Date().toLocaleString('es-CO', { dateStyle: 'full', timeStyle: 'short' })}, hora del usuario (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Petición: ${act.v}\n\nResponde de viva voz con estos datos en vivo, en una a tres frases. Las horas vienen en UTC: dilas en la hora del usuario. Redondea las cifras; las velocidades ya vienen en kilómetros por hora. Nombra la aerolínea si reconoces el código; no leas coordenadas ni códigos internos. Si dicen que se contó en un recuadro, di «alrededor de». Si los datos no bastan, dilo.\n<datos>\n${r.resumen}\n${JSON.stringify(enKmh(r.datos)).slice(0, 6000)}\n</datos>`, { max: 300, note: `(Miré el globo en vivo) ${act.v}` }, alive, () => r.resumen);
+  } catch (e) { j.log('mundo: ' + e.message); if (act.que === 'ver') g.espera?.('No se pudo encender el globo. Cierre esta ventana e inténtelo de nuevo.'); return alive() ? j.h(e.clave ? 'Para eso el globo necesita una clave gratuita que aún no tiene%.' : 'No pude consultar el globo ahora mismo%.') : null; }
 }
 const ESPERA = (t) => 'data:text/html;charset=utf-8,' + encodeURIComponent(`<title>God's Eye View</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#000;color:#9fd8e6;font:18px Segoe UI,sans-serif"><p role="status">${t}</p>`);
 function arranca({ BrowserWindow, shell, jarvis, log, ROOT }) {
@@ -61,6 +64,7 @@ function arranca({ BrowserWindow, shell, jarvis, log, ROOT }) {
     }
     const v = win; v.loadURL(url).catch((e) => log('globo: ' + e.message)); if (v.isMinimized()) v.restore(); v.show(); v.focus();
   };
+  g.espera = (t = 'Encendiendo el globo…') => g.muestra(ESPERA(t));
   /** Desde el menú de la bandeja o el acceso directo (--globo): la ventana sale ya y el globo llega cuando termina de encender. */
   const abre = async () => {
     g.muestra(ESPERA(g.instalado ? 'Encendiendo el globo…' : 'God\u2019s Eye View no está instalado.')); if (!g.instalado) return; const yo = win;
@@ -69,4 +73,4 @@ function arranca({ BrowserWindow, shell, jarvis, log, ROOT }) {
   if (process.argv.includes('--globo')) setTimeout(abre, 800);
   return { para: () => g.apaga(), args: (argv) => argv.includes('--globo') && (abre(), true), menu: g.instalado ? [{ label: "God's Eye View", click: abre }] : [], abre };
 }
-module.exports = { herramientas, actos, reglas, en, haz: { mundo }, arranca, pregunta };
+module.exports = { herramientas, actos, reglas, en, haz: { mundo }, arranca, pregunta, enKmh };

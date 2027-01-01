@@ -3,6 +3,9 @@
 const koffi = require('koffi');
 const user32 = koffi.load('user32.dll');
 const ole32 = koffi.load('ole32.dll');
+const energia = koffi.load('kernel32.dll').func('int __stdcall GetSystemPowerStatus(_Out_ uint8_t *estado)');
+/** { pct, charging } o null si no hay batería. Al instante: preguntarlo con PowerShell tardaba de 2 a 9 s. */
+function bateria() { const b = Buffer.alloc(12); return !energia(b) || b[1] & 128 || b[2] > 100 ? null : { pct: b[2], charging: b[0] === 1 }; }
 
 const GetAsyncKeyState = user32.func('short __stdcall GetAsyncKeyState(int vKey)');
 const SendInput = user32.func('uint32 __stdcall SendInput(uint32 n, void *inputs, int size)');
@@ -105,4 +108,4 @@ const volume = {
   mute: (on) => withVolume((v) => { vcall(v, 14, P.setB, on ? 1 : 0, null); }),
 };
 
-module.exports = { VK, foreground, GetAsyncKeyState, isDown, sendKeys, combo, charEvents, volume, mouse };
+module.exports = { bateria, VK, foreground, GetAsyncKeyState, isDown, sendKeys, combo, charEvents, volume, mouse };

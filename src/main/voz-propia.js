@@ -54,7 +54,7 @@ function aprende(audios, otras = []) {
   const umbral = Math.min(Math.max(...n) * 1.06, ...otras.map((f) => cerca(f, F, Math.max(...n) * 1.2) * 0.97));
   return { tomas: F.map((f) => f.map((v) => Array.from(v, (x) => Math.round(x * 1000) / 1000))), umbral, aciertos: n.filter((x) => x <= umbral).length / audios.length };
 }
-const VEN = 512, PRE = 5, LECCION = [['JARVIS', 8], ['ULTRON', 8], ['lectura', 10]]; // lectura: segundos de habla corriente
+const VEN = 512, PRE = 5, LECCION = [['JARVIS', 8], ['ULTRON', 8], ['VISION', 8], ['lectura', 10]]; // lectura: segundos de habla corriente
 const une = (l) => { const o = new Float32Array(l.length * VEN); l.forEach((w, i) => o.set(w, i * VEN)); return o; };
 const comienzos = (seg, modelo) => Object.values(modelo).flatMap((m) => { const n = largo(m); return [0.75, 0.85, 0.95, 1.05, 1.15, 1.3].map((k) => Math.round(n * k)); }).filter((n) => n <= seg.length);
 const largo = (m) => { const l = m.tomas.map((t) => t.length).sort((a, b) => a - b); return Math.round((l[l.length >> 1] * HOP + WIN) / VEN); }; // en ventanas
@@ -63,7 +63,7 @@ class Oyente {
   set modelo(m) { this._m = m && Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { ...v, tomas: v.tomas.map((t) => t.map((f) => Float32Array.from(f))) }])); }
   get modelo() { return this._m; }
   constructor(modelo = null) { this.modelo = modelo; this.leccion = null; this.pre = []; this.seg = null; }
-  empieza() { this.leccion = { paso: 0, tomas: { JARVIS: [], ULTRON: [], lectura: [] } }; this.seg = null; return this.estado(); }
+  empieza() { this.leccion = { paso: 0, tomas: { JARVIS: [], ULTRON: [], VISION: [], lectura: [] } }; this.seg = null; return this.estado(); }
   estado() { const { paso, tomas } = this.leccion, [k, de] = LECCION[paso]; return { t: 'leccion', paso: k, n: k === 'lectura' ? Math.min(de, Math.floor(tomas.lectura.reduce((a, s) => a + s.length, 0) * VEN / SR)) : tomas[k].length, de }; }
   entra(w, on) {
     if (!this.seg) { this.pre.push(w); if (this.pre.length > PRE) this.pre.shift(); if (on) { this.seg = this.pre; this.pre = []; this.probado = false; } return null; }
@@ -90,12 +90,12 @@ class Oyente {
     l.tomas[k].push(voz); if (this.estado().n < de) return this.estado();
     if (++l.paso < LECCION.length) return this.estado();
     this.leccion = null; const m = {};
-    for (const n of ['JARVIS', 'ULTRON']) {
+    for (const n of ['JARVIS', 'ULTRON', 'VISION']) {
       const a = l.tomas[n].map(une), base = aprende(a); if (!base) return { t: 'aprendido', modelo: null, falla: n };
       const otras = l.tomas.lectura.flatMap((s) => [...comienzos(s, { base }).map((x) => s.slice(0, x)), ...(s.length <= 62 ? [s] : [])]).map((s) => rasgos(une(s))).filter((f) => f.length);
       m[n] = aprende(a, otras); if (m[n].aciertos < 0.5) return { t: 'aprendido', modelo: null, falla: n };
     }
-    this.modelo = m; return { t: 'aprendido', modelo: m, aciertos: Math.min(m.JARVIS.aciertos, m.ULTRON.aciertos) };
+    this.modelo = m; return { t: 'aprendido', modelo: m, aciertos: Math.min(...Object.values(m).map((x) => x.aciertos)) };
   }
 }
 module.exports = { SR, rasgos, compara, cerca, aprende, Oyente };

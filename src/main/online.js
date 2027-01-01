@@ -8,8 +8,10 @@ const { PROMPT } = require('./piloto'), { PEDIDO } = require('./informe'), { PRO
 const MODEL = 'gemini-3.5-flash-lite';
 // En orden: si uno está saturado, sin cupo o retirado, se prueba el siguiente. El último no admite "minimal".
 const MODELS = [MODEL, 'gemini-3.1-flash-lite', 'gemini-4-hydrogen'];
-/** Más capaz pero a menudo saturado (medido con dev/mide-modelos): solo cuando el piloto se atasca. */
-const LISTOS = ['gemini-3.8-flash', ...MODELS];
+/** Más capaces pero lentos y con 20 consultas al día (medido con dev/banco-piloto): solo cuando el piloto se atasca. */
+const LISTOS = ['gemini-helium', ...MODELS];
+/** Consultas por minuto que da gratis Google a cada modelo, menos una. Se reparten antes de chocar con el tope. */
+const CUPO = (m) => (/flash-lite/.test(m) ? 14 : 4);
 const IDLE_MS = 10 * 60000, KEEP = 12; // turnos recordados
 
 /** "Enseguida bajo el brillo" sin llamar a la herramienta: anuncia algo que no va a pasar. */
@@ -47,7 +49,7 @@ class Online {
   /** crypto: { encrypt(texto) → Buffer, decrypt(Buffer) → texto } */
   constructor({ file, crypto, log = () => {}, base = 'https://generativelanguage.googleapis.com', firstMs = 7000, stallMs = 6000, isOnline = () => true }) {
     Object.assign(this, { file, crypto, log, base, firstMs, stallMs, isOnline });
-    this.history = []; this.last = 0; this.busy = {}; this.pausedUntil = 0; this.error = null; this.ctl = null; this.key = ''; this.alt = null; this.apoyos = []; this.tools = () => DECLARATIONS;
+    this.history = []; this.last = 0; this.busy = {}; this.usos = {}; this.pausedUntil = 0; this.error = null; this.ctl = null; this.key = ''; this.alt = null; this.apoyos = []; this.tools = () => DECLARATIONS;
     try { this.key = crypto.decrypt(fs.readFileSync(file)); } catch { /* sin clave guardada, o de otro usuario de Windows */ }
   }
   get hasKey() { return !!this.key; }
@@ -56,6 +58,8 @@ class Online {
   get quien() { return this.alt ? 'El proveedor' : 'Google'; }
   /** Agentes de apoyo (ver apoyos.js): entran cuando el principal falla; las páginas web las escriben primero ellos. */
   setApoyos(l) { this.apoyos = l; }
+  /** Consultas a ese modelo en el último minuto. */
+  uso(m) { return (this.usos[m] = (this.usos[m] || []).filter((t) => t > Date.now() - 60000)).length; }
   get listo() { return (this.alt || this.hasKey) && !this.error && Date.now() >= this.pausedUntil; }
   available() { return (this.listo || this.apoyos.some((a) => libre(a))) && this.isOnline(); }
   /** Comprueba la clave con Google y solo entonces la guarda cifrada. */
@@ -94,7 +98,7 @@ class Online {
   failure(status, body, quien = 'Google') {
     const e = body?.error, reason = e?.details?.map((d) => d.reason).find(Boolean) || e?.status || '';
     if (status === 401 || status === 403 || /API_KEY/.test(reason)) return new OnlineError('clave', `${quien} rechazó la clave.`);
-    if (status === 429) return new OnlineError('limite', `Se alcanzó el límite de uso de ${quien === 'Google' ? 'Google' : 'su proveedor'}.`);
+    if (status === 429) return Object.assign(new OnlineError('limite', `Se alcanzó el límite de uso de ${quien === 'Google' ? 'Google' : 'su proveedor'}.`), { espera: 1000 + 1000 * (parseFloat(e?.details?.find?.((d) => d.retryDelay)?.retryDelay) || 59) }); // Google dice cuánto falta
     if (status === 404) return new OnlineError('modelo', quien === 'Google' ? 'Google ya no ofrece este modelo.' : 'El proveedor no reconoce ese modelo o esa dirección.');
     return new OnlineError('servicio', `${quien} respondió con el error ${status}.`);
   }
@@ -116,8 +120,8 @@ class Online {
     const ctl = this.control(aparte), t0 = Date.now(), rapido = kind === 'piloto' || kind === 'navega';
     let timer, late = false, full = '', held = '', first = 0, usado = '';
     const watch = (ms) => { clearTimeout(timer); timer = setTimeout(() => { late = true; ctl.abort(); }, ms); };
-    const todos = dificil ? LISTOS : MODELS, ready = todos.filter((m) => !(this.busy[m] > Date.now())), list = ready.length ? ready : todos;
-    const post = (model, signal) => fetch(`${this.base}/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
+    const todos = dificil ? LISTOS : MODELS, ready = todos.filter((m) => !(this.busy[m] > Date.now())), hay = ready.length ? ready : todos, list = [...hay.filter((m) => this.uso(m) < CUPO(m)), ...hay.filter((m) => this.uso(m) >= CUPO(m))];
+    const post = (model, signal) => (this.uso(model), this.usos[model].push(Date.now()), fetch)(`${this.base}/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
         method: 'POST', signal,
         headers: { 'content-type': 'application/json', 'x-goog-api-key': this.key },
         body: JSON.stringify({
@@ -135,7 +139,7 @@ class Online {
         const tm = setTimeout(() => slow.abort(), last && !hung ? limit : limit * 0.6); // colgado: no se espera más a este modelo
         let e;
         try {
-          const cual = AbortSignal.any([ctl.signal, slow.signal]), g = rapido && !last && !dificil ? await carrera(post, [model, list[i + 1]], cual, 1800) : { r: await post(model, cual), model }; r = g.r;
+          const cual = AbortSignal.any([ctl.signal, slow.signal]), g = (rapido || (kind === 'ask' && !audio)) && !last && !dificil && this.uso(list[i + 1]) < CUPO(list[i + 1]) / 2 ? await carrera(post, [model, list[i + 1]], cual, rapido ? 1800 : 2000) : { r: await post(model, cual), model }; r = g.r;
           if (r.ok) { usado = g.model; watch(limit); break; }
           e = this.failure(r.status, await r.json().catch(() => null));
         } catch (err) {
@@ -143,7 +147,7 @@ class Online {
           e = new OnlineError('red', 'Google tardó demasiado.');
         } finally { clearTimeout(tm); }
         if (e.kind === 'clave') throw e;
-        this.busy[model] = Date.now() + (e.kind === 'limite' ? 5 : 1) * 60000;
+        this.busy[model] = Date.now() + (e.espera || 60000);
         if (last || (e.kind === 'red' && ++hung > 1)) throw e; // dos colgados: no hacer esperar más
         this.log(`en línea: ${model} no disponible (${e.message}); se prueba otro`);
       }
@@ -168,8 +172,8 @@ class Online {
       return await this.cierre(kind, text, { max, honor, paleta, audio, facts, lang, note, force, onChunk }, { full, held, calls, parts, stop, first, t0, usado });
     } catch (e) {
       // Google aceptó y falló a mitad de respuesta: si aún no se ha dicho nada, se prueba otro modelo.
-      if (['servicio', 'limite'].includes(e.kind) && usado && full === held && !ctl.signal.aborted) {
-        this.busy[usado] = Date.now() + (e.kind === 'limite' ? 5 : 1) * 60000;
+      if ((['servicio', 'limite', 'vacio'].includes(e.kind) || !(e instanceof OnlineError)) && usado && full === held && !ctl.signal.aborted) {
+        this.busy[usado] = Date.now() + (e.espera || 60000);
         if (todos.some((m) => !(this.busy[m] > Date.now()))) { this.log(`en línea: ${usado} falló a mitad (${e.message}); se prueba otro`); return await this.gemini(...arguments); }
       }
       return this.falla(e, ctl, late, full, null, full !== held);
@@ -200,7 +204,7 @@ class Online {
       this.log(`en línea: ${apoyo.nombre}: ${err.message}`); throw err;
     }
     if (err.kind === 'clave' || err.kind === 'modelo') this.error = err.message;
-    else if (err.kind !== 'vacio' && !ctl.aparte) this.pausedUntil = Date.now() + (err.kind === 'limite' ? 5 * 60000 : 30000);
+    else if (err.kind !== 'vacio' && !ctl.aparte) this.pausedUntil = Date.now() + (err.kind === 'limite' ? Math.min(err.espera || 60000, 5 * 60000) : 30000);
     this.log(`en línea: ${err.message} Sigue el modelo local.`);
     throw err;
   }

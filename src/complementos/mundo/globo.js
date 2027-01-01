@@ -2,6 +2,7 @@
 // God's Eye View (github.com/bilawalsidhu/gods-eye-view), instalado aparte, en la carpeta «gods-eye-view» junto a la de Jarvis: enciende su servidor solo cuando hace falta y le pregunta por su conexión para asistentes (MCP por stdin).
 const { spawn } = require('child_process'), path = require('path'), fs = require('fs');
 const DIR = path.join(__dirname, '..', '..', '..', '..', 'gods-eye-view'), PUERTO = 4173, URL = `http://127.0.0.1:${PUERTO}`;
+const ARRANQUE = 90000; // con el PC ocupado, 30 s no alcanzaban
 const pausa = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 
 class Globo {
@@ -12,10 +13,10 @@ class Globo {
   prende() { this.usa(); return this.va ||= this.enciende().catch((e) => { this.apaga(); throw e; }); }
   async enciende() {
     const o = { cwd: this.dir, windowsHide: true }, cae = (p) => () => { if (p === this.web || p === this.mcp) this.apaga(); }, vivo = await this.vivo(); // el cierre tardío de uno viejo no apaga al nuevo
-    if (!vivo) { this.web = this.lanza('node', ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(PUERTO), '--strictPort'], { ...o, stdio: 'ignore' }); this.web.on('error', cae(this.web)); this.web.on('exit', cae(this.web)); }
+    if (!vivo) { this.web = this.lanza('node', ['node_modules/vite/bin/vite.js', 'preview', '--configLoader', 'native', '--host', '127.0.0.1', '--port', String(PUERTO), '--strictPort'], { ...o, stdio: 'ignore' }); this.web.on('error', cae(this.web)); this.web.on('exit', cae(this.web)); }
     const m = this.mcp = this.lanza('node', ['server/mcp/stdio.js', '--api-base', URL], { ...o, stdio: ['pipe', 'pipe', 'ignore'] }); let b = ''; m.on('error', cae(m)); m.on('exit', cae(m)); m.stdin.on('error', () => {});
     m.stdout.setEncoding('utf8'); m.stdout.on('data', (d) => { b += d; const l = b.split('\n'); b = l.pop(); for (const x of l) try { const r = JSON.parse(x); this.pide.get(r.id)?.(r); } catch { /* no es una respuesta */ } });
-    const saluda = this.manda('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'jarvis', version: '1' } }), sirve = async () => { for (const t = Date.now(); !vivo && !await this.vivo(); await pausa(150)) if (m !== this.mcp || Date.now() - t > 30000) throw new Error('el globo no arrancó'); };
+    const saluda = this.manda('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'jarvis', version: '1' } }, ARRANQUE), sirve = async () => { for (const t = Date.now(); !vivo && !await this.vivo(); await pausa(150)) if (m !== this.mcp || Date.now() - t > ARRANQUE) throw new Error('el globo no arrancó'); };
     await Promise.all([saluda, sirve()]); // arrancan a la vez
   }
   manda(method, params, ms = 25000) {

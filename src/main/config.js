@@ -6,7 +6,7 @@ const path = require('path');
 
 const rutinas = require('./rutinas');
 
-const DATA = (process.env.JARVIS_TEST && process.env.JARVIS_DATA) || path.join(__dirname, '..', '..', 'data'); // JARVIS_DATA: pruebas sin tocar los datos del usuario
+const DATA = (process.env.JARVIS_TEST && process.env.JARVIS_DATA) || (process.env.NODE_TEST_CONTEXT && path.join(require('os').tmpdir(), 'jarvis-pruebas', String(process.pid))) || path.join(__dirname, '..', '..', 'data'); // JARVIS_DATA: pruebas sin tocar los datos del usuario
 const FILE = path.join(DATA, 'ajustes.json');
 
 const DEFAULTS = {
@@ -16,6 +16,7 @@ const DEFAULTS = {
   animacion: 'ondas',      // ondas | barras | orbe | reactor | holograma
   movimiento: 'elastico',  // suave | elastico | rapido
   acento: '#5ac8fa',
+  colores: {},             // el acento y el brillo que el usuario dejó en cada armadura
   paleta: 'mark',          // mark (se muestra como «Jarvis») | ultron | vision: armadura de toda la aplicación
   nucleo: 'holograma',     // holograma | reactor: centro de la ventana principal
   moverSiempre: true,      // el centro se mueve aunque Windows tenga apagadas las animaciones
@@ -92,13 +93,14 @@ const ENUMS = {
 };
 /** Color de acento de cada armadura (la energía de paleta.css). */
 const ACENTO = { mark: '#5ac8fa', ultron: '#ff5a45', vision: '#ffd84a' };
-/** Al ponerse una armadura, el notch y los ajustes toman sus colores; después se puede elegir otro acento. */
-const conArmadura = (p) => (p && ACENTO[p.paleta] && !('acento' in p) ? { ...p, acento: ACENTO[p.paleta], brillo: p.paleta === 'mark' ? '' : ACENTO[p.paleta] } : p);
+/** Al ponerse una armadura vuelven los colores que el usuario le dejó o, si nunca los cambió, los suyos. */
+const conArmadura = (p, c = {}) => (p && ACENTO[p.paleta] && !('acento' in p) && p.paleta !== c.paleta ? { ...p, ...(c.colores?.[p.paleta] || { acento: ACENTO[p.paleta], brillo: p.paleta === 'mark' ? '' : ACENTO[p.paleta] }) } : p);
 const RANGES = {
   tamano: [0.8, 1.4], velocidad: [0.7, 1.5], volumenVoz: [0, 1],
   silencioAgente: [0.5, 2], silencioDictado: [0.4, 2], autoDetener: [5, 120],
 };
 
+const HEX = /^#[0-9a-f]{6}$/i;
 const FISH_ID = /^[0-9a-f]{32}$/;
 function sanitize(input, prev = DEFAULTS) {
   if (input?.paleta === 'guerra') input = { ...input, paleta: 'mark', acento: ACENTO.mark, brillo: '' }; // armadura retirada
@@ -109,7 +111,8 @@ function sanitize(input, prev = DEFAULTS) {
     if (typeof v !== typeof def || Array.isArray(def) !== Array.isArray(v)) v = def;
     if (ENUMS[k] && !ENUMS[k].includes(v)) v = def;
     if (RANGES[k]) v = Number.isFinite(v) ? Math.min(RANGES[k][1], Math.max(RANGES[k][0], v)) : def;
-    if (k === 'acento' && !/^#[0-9a-f]{6}$/i.test(v)) v = def;
+    if (k === 'colores') v = Object.fromEntries(Object.keys(ACENTO).filter((a) => HEX.test(v?.[a]?.acento)).map((a) => [a, { acento: v[a].acento, brillo: HEX.test(v[a].brillo) ? v[a].brillo : '' }]));
+    if (k === 'acento' && !HEX.test(v)) v = def;
     if (k === 'brillo' && !/^#[0-9a-f]{6}$/i.test(v)) v = '';
     if (/^voz(?:Online|Ultron)/.test(k) && !FISH_ID.test(v)) v = '';
     if (k === 'vocesFish') v = (Array.isArray(v) ? v : []).filter((x, i, l) => x && FISH_ID.test(x.id) && l.findIndex((y) => y?.id === x.id) === i).slice(0, 30).map((x) => ({ id: x.id, name: String(x.name || 'Voz').slice(0, 60) }));
@@ -126,14 +129,16 @@ function sanitize(input, prev = DEFAULTS) {
 }
 
 function readJson(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+  let v; try { v = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e instanceof SyntaxError) try { fs.copyFileSync(file, file + '.roto'); } catch { /* sin copia */ } return fallback; } // dañado: se guarda aparte antes de que se escriba encima
+  if (fallback && (v == null || Array.isArray(v) !== Array.isArray(fallback) || typeof v !== typeof fallback)) return fallback;
+  return Array.isArray(v) ? v.filter((x) => x != null) : v;
 }
 // Escritura atómica: un corte de luz no deja el archivo a medias.
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
-  fs.renameSync(tmp, file);
+  for (let i = 0; ; i++) try { return fs.renameSync(tmp, file); } catch (e) { if (i > 4) { fs.copyFileSync(tmp, file); return; } } // el antivirus a veces lo tiene tomado un instante
 }
 
 let current = sanitize(readJson(FILE, {}));
@@ -144,5 +149,5 @@ module.exports = {
   conArmadura,
   DATA, DEFAULTS, sanitize, readJson, writeJson,
   get: () => current,
-  set(patch) { current = sanitize({ ...current, ...patch }, current); writeJson(FILE, current); return current; },
+  set(patch) { current = sanitize({ ...current, ...patch }, current); current.colores = { ...current.colores, [current.paleta]: { acento: current.acento, brillo: current.brillo } }; writeJson(FILE, current); return current; },
 };

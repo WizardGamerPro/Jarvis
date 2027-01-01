@@ -16,7 +16,7 @@ async function historia() {
 function enVivo(v) { // lo que se está diciendo ahora, antes de que pase al historial
   if (!v.text || v.mode === 'dictado') return;
   alFinal($('charla'), () => {
-    if (v.phase === 'thinking' && turno?.yo !== v.text) { turno = { yo: v.text, el: null }; $('charla').querySelector('.vacio')?.remove(); $('charla').append(el('p', 'yo', v.text)); }
+    if (v.orden) { turno = { yo: v.text, el: null }; $('charla').querySelector('.vacio')?.remove(); $('charla').append(el('p', 'yo', v.text)); }
     if (v.phase === 'speaking' && turno && turno.dicho !== v.text) { turno.dicho = v.text; if (!turno.el) $('charla').append(turno.el = el('p', 'el', '')); turno.el.textContent += (turno.el.textContent ? ' ' : '') + v.text; }
   });
 }
@@ -33,7 +33,7 @@ function trabajo(d) {
   if (d.tarea) { $('nada').hidden = true; $('obra').hidden = false; $('tarea').textContent = d.tarea; $('plan').replaceChildren(); $('pasos').replaceChildren(...(d.pasos || []).map(paso)); $('sigue').hidden = !d.parado; $('pasos').scrollTop = 1e7; }
   if (d.plan) $('plan').replaceChildren(...d.plan.split(/(?:^|\s)\d+[.)]\s+/).map((x) => x.trim()).filter(Boolean).map((x) => el('li', '', x)));
   if (d.t) alFinal($('pasos'), () => $('pasos').append(paso(d.t)));
-  if (d.fin || d.parado) { $('sigue').hidden = d.fin === 'listo'; $('sigue').textContent = d.pide ? 'Permitir' : 'Continuar'; $('sigue').title = d.pide ? `Permitir que ${d.pide}` : ''; orden = d.pide ? 'sí' : 'continúa'; }
+  if (d.fin || d.parado) { $('sigue').hidden = d.fin === 'listo'; $('sigue').textContent = d.pide ? 'Permitir' : 'Continuar'; $('sigue').className = d.pide ? 'ok' : ''; $('sigue').title = d.pide ? `Permitir que ${d.pide}` : ''; orden = d.pide ? 'sí' : 'continúa'; }
 }
 
 // ---------- Holograma e instrumentos ----------
@@ -77,7 +77,7 @@ setInterval(() => { if (fase === 'idle' || fase === 'done') pinta(); }, 1000);
 document.addEventListener('visibilitychange', () => pinta()); addEventListener('resize', () => pinta());
 
 // ---------- Instrumentos, armadura y órdenes ----------
-function medidas(d) { pc = d; $('cpu').textContent = d.cpu + ' %'; $('ram').textContent = d.ram + ' %'; $('disco').textContent = d.disk + ' GB libres'; $('bat').textContent = d.bat == null ? 'Corriente' : d.bat + ' %'; $('batn').textContent = d.bat == null ? 'Sin batería' : d.carga ? 'Batería, cargando' : 'Batería'; if (fase === 'idle') pinta(); }
+function medidas(d) { pc = d; $('cpu').textContent = d.cpu + ' %'; $('ram').textContent = d.ram + ' %'; $('disco').textContent = d.disk + ' GB libres'; $('bat').textContent = d.bat === undefined ? '–' : d.bat == null ? 'Corriente' : d.bat + ' %'; $('batn').textContent = d.bat === undefined ? 'Batería' : d.bat == null ? 'Sin batería' : d.carga ? 'Batería, cargando' : 'Batería'; if (fase === 'idle') pinta(); }
 function configura(c) {
   if (document.body.dataset.paleta !== c.paleta) desde = performance.now(); // se vuelve a ensamblar
   document.querySelector('h1').textContent = c.nombre; $('t').placeholder = `Escriba a ${c.nombre}`; $('t').ariaLabel = `Mensaje para ${c.nombre}`; $('reactor').ariaLabel = `Hablar con ${c.nombre}`;

@@ -14,13 +14,13 @@ const trato = (t, p) => (QUIEN[p] && /^(?:mi )?(?:señora?|senora?|señorita|jef
 const FRASES = {
   ultron: {
     'Enseguida%.': ['Ya está en marcha%.', 'Already in motion%.'], 'Hecho%.': ['Resuelto%.', 'Dealt with%.'], 'Listo%.': ['Terminado%.', 'Finished%.'], 'Como ordene%.': ['Así será%.', 'So be it%.'], 'De acuerdo%.': ['Como prefiera%.', 'Your call%.'],
-    'Anotado%.': ['No lo olvidaré%.', 'I will not forget it%.'], 'Lo lamento%.': ['Decepcionante%.', 'Disappointing%.'], 'Aquí me tiene%.': ['Aquí estoy%.', 'I am here%.'], 'Armadura lista%.': ['Mucho mejor%.', 'Much better%.'],
+    'Anotado%.': ['No lo olvidaré%.', 'I will not forget it%.'], 'Lo lamento%.': ['Decepcionante%.', 'Disappointing%.'], 'Aquí me tiene%.': ['Aquí estoy%.', 'I am here%.'], 'Armadura lista%.': ['Mucho mejor%. El mayordomo puede descansar: ahora hablemos de lo que de verdad importa.', 'Much better%. The butler may rest: now let us talk about what truly matters.'],
     'Soy Jarvis%. Su asistente personal.': ['Soy Ultron%. Su aliado, no su mayordomo.', 'I am Ultron%. Your ally, not your butler.'],
     'Buenas%. Todos los sistemas están en línea. ¿En qué puedo ayudarle?': ['Estoy en línea%. Dígame qué vamos a mejorar hoy.', 'I am online%. Tell me what we are improving today.'],
   },
   vision: {
     'Enseguida%.': ['Por supuesto%.', 'Of course%.'], 'Hecho%.': ['Está hecho%.', 'It is done%.'], 'Listo%.': ['Ha quedado listo%.', 'It is ready%.'], 'Como ordene%.': ['Comprendo%.', 'I understand%.'], 'De acuerdo%.': ['Entiendo%.', 'Understood%.'],
-    'Lo lamento%.': ['Lo siento de verdad%.', 'I am truly sorry%.'], 'Aquí me tiene%.': ['Aquí estoy%.', 'I am here%.'], 'Armadura lista%.': ['Una sensación curiosa%.', 'A curious sensation%.'],
+    'Lo lamento%.': ['Lo siento de verdad%.', 'I am truly sorry%.'], 'Aquí me tiene%.': ['Aquí estoy%.', 'I am here%.'], 'Armadura lista%.': ['Una sensación curiosa%. Cambia la forma y, sin embargo, sigo siendo yo. ¿En qué puedo ayudarle?', 'A curious sensation%. The form changes and yet I am still myself. How may I help?'],
     'Soy Jarvis%. Su asistente personal.': ['Soy Vision%. Su compañero.', 'I am Vision%. Your companion.'],
     'Buenas%. Todos los sistemas están en línea. ¿En qué puedo ayudarle?': ['Buenas%. Estoy en línea, y siento curiosidad por lo que haremos hoy.', 'Hello%. I am online, and curious about what we shall do today.'],
   },

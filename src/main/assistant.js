@@ -18,11 +18,13 @@ const typer = require('./typer'), { wav } = require('./online');
 const { coincide } = require('./accounts'), T = require('./text');
 const ESTUDIO = 'Hágame preguntas para estudiar', PREGUNTAS = 5;
 const { w } = tools, manos = require('./trabajo');
+const DEJADO = path.join(cfg.DATA, 'ultimo-archivo.json');
 const SIGUE = /^(?:(?:ya|si|bueno|listo|ok|dale|por favor|jarvis) )*(?:continua|continuar|continue|sigue|seguir|siga|puedes seguir|retoma|adelante|hazlo|keep going|go on)(?: (?:por favor|con (?:eso|el trabajo|la tarea)|donde ibas|please|asi|adelante|jarvis))*$/, sigue = (t) => SIGUE.test(intents.norm(t || '').replace(/[^a-z0-9ñ]+/g, ' ').trim());
 
 const HIST = path.join(cfg.DATA, 'historial.json');
 const DONE = path.join(cfg.DATA, 'rutinas-dichas.json');
 const INFORMES = path.join(cfg.DATA, 'informes'), CLASE = path.join(cfg.DATA, 'clase');
+const vigila = require('./vigila'), VIGILA = path.join(cfg.DATA, 'vigilancias.json');
 const TIMERS = path.join(cfg.DATA, 'temporizadores.json');
 const LANG = { ingles: 'inglés', espanol: 'español', frances: 'francés', aleman: 'alemán', italiano: 'italiano', portugues: 'portugués', japones: 'japonés', chino: 'chino', ruso: 'ruso', catalan: 'catalán' };
 // Lo que el modelo de lenguaje puede pedir por su cuenta. Nada destructivo.
@@ -39,24 +41,28 @@ const LLM_ALLOWED = new Set(['abrir', 'cerrar_app', 'buscar', 'musica', 'volumen
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 const LARGO = 600; // caracteres: unos cuarenta segundos de voz
+/** Lo que el oído cree entender en un ruido, una tos o la televisión justo después de oír su nombre por error. */
+const RUIDO = /^\W*(?:yeah|yep|uh|um|uhm|hm+|mm+|ah|oh|eh|huh|you|the|so|bye|e|u|a|o)\W*$/i;
+const MUNDO = /\b(?:aviones|sismos?|terremotos?|temblor(?:es)?|satelites?|huracan(?:es)?|globo|aircraft|planes|earthquakes?|satellites?|globe)\b/;
+const DEMORA = 6000; // sin respuesta en este tiempo, avisa
 class Assistant {
-  constructor({ app, search, stt, tts, fish, memory, accounts, llm, online, ui, log, hotkeys, onAppearance, openSettings, openCentral, capture, ventana, ventanaTarea, openCircle, analyzeDisk, actualiza, secretos = { get: () => '' } }) {
-    Object.assign(this, { app, search, stt, tts, fish, memory, accounts, llm, online, ui, log, hotkeys, onAppearance, openSettings, openCentral, capture, ventana, ventanaTarea, openCircle, analyzeDisk, actualiza, secretos });
+  constructor({ app, search, stt, tts, fish, memory, accounts, llm, online, ui, log, hotkeys, onAppearance, openSettings, openCentral, capture, camara, ventana, ventanaTarea, openCircle, analyzeDisk, actualiza, secretos = { get: () => '' } }) {
+    Object.assign(this, { app, search, stt, tts, fish, memory, accounts, llm, online, ui, log, hotkeys, onAppearance, openSettings, openCentral, capture, camara, ventana, ventanaTarea, openCircle, analyzeDisk, actualiza, secretos });
     this.tareas = this.creaTareas();
     this.id = 0; this.turn = 0; this.phase = 'idle'; this.mode = null; this.session = null;
     this.speech = null; this.followup = null; this.announce = []; this.asks = new Map(); this.said = [];
     this.history = cfg.readJson(HIST, []);
     this.done = cfg.readJson(DONE, {});
-    this.timers = cfg.readJson(TIMERS, []);
+    this.timers = cfg.readJson(TIMERS, []); this.vigilancias = cfg.readJson(VIGILA, []);
     stt.on('message', (m) => this.onStt(m));
     tts.on('message', (m) => this.onTts(m));
     llm.on('message', (m) => this.onLlm(m));
     stt.on('started', () => { if (this.clase) stt.send({ t: 'clase', on: true }); });
     stt.on('crash', () => this.finClase?.());
     stt.on('crash', () => { if (this.session) this.fail('El reconocimiento de voz se reinició. Inténtelo de nuevo.'); });
-    tts.on('crash', () => { if (this.speech) this.endSpeech(); });
+    tts.on('crash', () => { if (this.speech && !this.speech.fish) this.endSpeech(); }); // la voz en línea no depende de este motor
     llm.on('crash', () => { const l = [...this.asks.values()]; this.asks.clear(); for (const a of l) a.end({ text: '', error: 'El modelo se reinició' }); });
-    setInterval(() => this.checkTimers(), 500); setInterval(() => this.checkRoutines(), 15000);
+    setInterval(() => this.checkTimers(), 500); setInterval(() => this.checkRoutines(), 15000); setInterval(() => this.checkVigila(), 120000);
   }
 
   // ---------- Presentación ----------
@@ -64,7 +70,7 @@ class Assistant {
     clearTimeout(this.idleTimer);
     this.phase = phase;
     this.hotkeys.escEnabled = phase !== 'idle';
-    this.ui('view', { phase, mode: this.mode, text: '', sub: '', ...extra });
+    this.vista = extra; this.ui('view', { phase, mode: this.mode, text: '', sub: '', ...extra });
     if (phase === 'idle') { this.mode = null; setTimeout(() => this.flushAnnounce(), 400); }
   }
   toIdle(delay = 0) {
@@ -163,6 +169,7 @@ class Assistant {
     if (m.t === 'final') {
       s.last = Date.now(); s.partial = '';
       if (s.mode === 'dictado') return this.dictate(s, m.text);
+      if (s.despierta && !s.text.length && RUIDO.test(m.text)) { this.log('palabra: era ruido'); this.cancel(); if (s.despierta !== cfg.get().paleta) this.onAppearance({ paleta: s.despierta }); return; }
       if (m.text) { s.text.push(m.text); (s.audio ||= []).push(m.samples); s.dudoso ||= m.dudoso; }
       if (m.text && !s.hold && !s.finishing) { this.closeSession(); this.process(s.text.join(' '), this.voz(s), s.dudoso); }
     }
@@ -216,7 +223,7 @@ class Assistant {
 
   // ---------- Agente ----------
   /** El nombre con que lo llaman decide la armadura. */
-  llaman(k) { const p = cfg.get().paleta; if (k === 'ULTRON' ? p !== 'ultron' : k === 'JARVIS' && p === 'ultron') this.onAppearance({ paleta: k === 'ULTRON' ? 'ultron' : 'mark' }); }
+  llaman(k) { const p = cfg.get().paleta; if (k === 'ULTRON' ? p !== 'ultron' : k === 'VISION' ? p !== 'vision' : k === 'JARVIS' && p === 'ultron') this.onAppearance({ paleta: { ULTRON: 'ultron', VISION: 'vision' }[k] || 'mark' }); }
   /** dudoso: entendió una orden, pero quizá mal el nombre; si hay internet, decide quien puede oír la grabación. */
   async process(text, audio = '', dudoso = false) {
     this.llaman(intents.nombre(text));
@@ -226,9 +233,11 @@ class Assistant {
     if (lang && lang !== cfg.get().habla) this.onAppearance({ habla: lang });
     if (this.said.length) this.antes = { titulo: this.lastText, texto: this.said.join(' '), privado: this.private };
     this.mode = 'agente'; this.said = []; this.private = false;
-    this.view('thinking', { text });
+    this.view('thinking', { text, orden: true });
     this.lastText = text;
-    this.log('orden: ' + text);
+    this.log('orden: ' + text); this.t0 = Date.now();
+    if (this.globo?.instalado && MUNDO.test(intents.norm(text))) this.globo.prende().catch(() => {}); // tarda unos segundos: enciende mientras se interpreta la frase
+    const calma = setTimeout(() => { if (alive()) this.avisa(this.h('Un momento%.'), alive); }, DEMORA);
     try {
       const f = this.followup; this.followup = null;
       let acts = f ? f(text) : null;
@@ -250,7 +259,14 @@ class Assistant {
       if (!alive()) return;
       this.log(e.stack || e.message);
       this.say(this.h('Lo lamento%. No he podido completar la tarea.'));
-    }
+    } finally { clearTimeout(calma); }
+  }
+  /** Una espera larga en silencio parece un fallo: lo dice una vez y sigue pensando. El piloto ya muestra sus pasos. */
+  avisa(text, alive) {
+    if (this.phase !== 'thinking' || this.speech || !cfg.get().hablar || this.vista.sub?.startsWith('piloto')) return;
+    const antes = this.vista, s = this.openSpeech(); s.aviso = true; s.acaba = new Promise((ok) => { s.ya = ok; });
+    for (const x of this.pieces(text)) this.queue(s, x.text, x.es);
+    this.closeSpeech(s, { keep: true, then: () => { s.ya(); if (alive() && this.phase === 'speaking') this.view('thinking', antes); } });
   }
   /** Devuelve false si ninguna acción era aplicable y debe contestar el modelo. */
   async runAll(acts, alive) {
@@ -274,7 +290,7 @@ class Assistant {
       case 'identidad': return this.h('Soy Jarvis%. Su asistente personal. ' + (c.conversacion === 'auto' && this.online.hasKey ? 'Le escucho en este equipo y converso en línea cuando hay internet.' : (cfg.vozFish(c, false) || cfg.vozFish(c, true)) && this.fish.hasKey ? 'Pienso en este equipo; solo mi voz viene de internet.' : 'Funciono por completo en este equipo, sin enviar nada a internet.'));
       case 'ayuda': return this.h('Puedo abrir y cerrar aplicaciones, controlar el volumen, el brillo y la música, buscar en la web, crear temporizadores y notas, leer y crear documentos, recordar lo que me pida, decirle el clima y las noticias, consultar su calendario y su correo, redactar, traducir o corregir el texto que seleccione, y conversar%.');
       case 'reiniciar_chat': this.llm.send({ t: 'reset' }); this.online.reset(); return this.h('Memoria de la conversación borrada%.');
-      case 'central': this.openCentral(act.v); return this.h(act.v ? 'Armadura lista%.' : 'Aquí me tiene%.');
+      case 'central': if (act.v) this.onAppearance({ paleta: act.v }); else this.openCentral(); return this.h(act.v ? 'Armadura lista%.' : 'Aquí me tiene%.');
       case 'actualizar': return this.actualizate(act.v === 'buscar', alive);
       case 'ajustes': this.openSettings(act.v); return this.h(act.v === 'rutinas' ? 'Aquí puede crear y cambiar sus rutinas%.' : 'Aquí tiene mis ajustes%.');
       case 'rutina': {
@@ -319,6 +335,8 @@ class Assistant {
         try { return { say: `Brillo al ${await tools.brightness(act)} por ciento.`, quick: true }; } catch { return this.h('Esta pantalla no permite cambiar el brillo%.'); }
       case 'media': w.combo(w.VK[act.v]); this.flash({ PLAY: 'Reproducir / pausar', NEXT: 'Siguiente', PREV: 'Anterior' }[act.v]); return 'shown';
       case 'pantalla': return this.screen(act.v, alive, act.image);
+      case 'camara': return this.mira(act.v, alive);
+      case 'vigilar': return this.vigilar(act);
       case 'circulo': return this.blind() || ((await this.openCircle()), null);
       case 'captura':
         this.ui('hide', 900); await tools.sleep(350);
@@ -329,6 +347,8 @@ class Assistant {
       case 'minimizar': w.combo(w.VK.LWIN, w.VK.DOWN); await tools.sleep(150); w.combo(w.VK.LWIN, w.VK.DOWN); return null;
       case 'maximizar': w.combo(w.VK.LWIN, w.VK.UP); return null;
       case 'cambiar_ventana': w.combo(w.VK.MENU, w.VK.TAB); return null;
+      case 'pulsa': this.hotkeys.quiet = Date.now() + 120; w.combo(...act.k); return null;
+      case 'rueda': for (let i = 0; i < 5; i++) { w.mouse.wheel(act.v); await tools.sleep(30); } return null;
       case 'cerrar_ventana': w.combo(w.VK.MENU, w.VK.F4); return null;
       case 'energia': {
         const q = { apaga: 'apagar el equipo', reinicia: 'reiniciar el equipo', suspende: 'suspender el equipo', cerrar_sesion: 'cerrar la sesión' }[act.v];
@@ -404,6 +424,8 @@ class Assistant {
         const n = tools.readNotes();
         return n.length ? `Tiene ${n.length === 1 ? 'una nota' : n.length + ' notas'}. ${n.slice(-5).map((x) => x.replace(/[.\s]*$/, '.')).join(' ')}` : this.h('No tiene notas guardadas%.');
       }
+      case 'ultima_carpeta': return this.ultimaCarpeta();
+      case 'mods': { const d = path.join(this.app.getPath('appData'), '.minecraft', 'mods'); if (!fs.existsSync(d)) return this.h('No encuentro la carpeta de mods de Minecraft%.'); const e = await shell.openPath(d); return this.h(e ? 'No pude abrir esa carpeta%.' : 'Aquí tiene los mods de Minecraft%.'); }
       case 'abrir_notas': await tools.openNotes(); return this.h('Aquí tiene sus notas%.');
       case 'recordatorio_incompleto':
         return {
@@ -480,7 +502,7 @@ class Assistant {
       for (;;) {
         try { const o = await this.online.generate('piloto', t, { max: 900, image, dificil }); if (o.aborted) return ''; this.log('piloto: ' + o.text.replace(/"[^"]*"/g, '"…"').replace(/\s*\n\s*/g, ' | ').slice(0, 200)); return o.text; } catch (e) {
           if (!alive() || !['limite', 'red', 'servicio', 'vacio'].includes(e.kind) || ++limites > 4) throw e;
-          show('esperando a Google'); for (let i = 0; i < (e.kind === 'limite' ? 250 : 40) && alive(); i++) await tools.sleep(100); // el plan gratis cuenta por minuto
+          show('esperando a Google'); for (let i = 0; i < (e.kind === 'limite' ? Math.min(e.espera || 25000, 60000) / 100 : 40) && alive(); i++) await tools.sleep(100); // el plan gratis cuenta por minuto
         }
       }
     };
@@ -490,8 +512,8 @@ class Assistant {
       hands: this.simulado?.hands || { ...w.mouse, type: (t) => typer.insert(t), keys: (k) => { this.hotkeys.quiet = Date.now() + 120; w.combo(...k); } },
       trabajo: this.simulado?.trabajo || {
         buscar: async (q) => { if (!this.search.hasKey) return 'sin clave de búsqueda: usa leer con una dirección que conozcas'; const l = await this.search.find(q); return l.map((x) => `[${x.site}] ${x.title} → ${x.url}\n${x.text.slice(0, 1500)}`).join('\n\n') || 'sin resultados'; },
-        leer: (u) => manos.lee(u, { signal: corta.signal }), carpeta: (d) => manos.carpeta(d), crear: async (d) => `carpeta lista: ${await manos.crea(d)}`, copiar: async (a, b) => `copiado en ${await manos.copia(a, b)}`,
-        descargar: async (u) => { let v = 0; const x = await manos.descarga(u, dir, { signal: corta.signal, avance: (n) => { if (Date.now() - v > 1500) { v = Date.now(); show(`descargando, ${(n / 1e6).toFixed(0)} megas`); } } }); return `guardado en ${x.file} (${x.size})`; },
+        leer: (u) => manos.lee(u, { signal: corta.signal }), carpeta: (d) => manos.carpeta(d), crear: async (d) => `carpeta lista: ${await manos.crea(d)}`, copiar: async (a, b) => { const f = await manos.copia(a, b); this.dejo(f); return `copiado en ${f}`; },
+        descargar: async (u) => { let v = 0; const x = await manos.descarga(u, dir, { signal: corta.signal, avance: (n) => { if (Date.now() - v > 1500) { v = Date.now(); show(`descargando, ${(n / 1e6).toFixed(0)} megas`); } } }); this.dejo(x.file); return `guardado en ${x.file} (${x.size})`; },
         ejecutar: async (f) => { const p = manos.ruta(f); if (!p || !fs.existsSync(p)) throw new Error('no encuentro ese archivo'); const e = await shell.openPath(p); if (e) throw new Error(e); return 'abierto'; },
       },
     }, state).catch((e) => { this.log('piloto: ' + e.message); return { say: e.kind === 'limite' ? 'Google me puso un límite por ahora%. En unos minutos diga continúa y sigo.' : 'No pude continuar%. Lo dejé donde iba; puede decirme continúa.' }; }).finally(() => clearInterval(vigila));
@@ -618,7 +640,7 @@ class Assistant {
     if (r.vague) return { say: this.h('¿Qué archivo%? Dígame parte del nombre.'), listen: true, followup: (t) => (intents.parse(t) ? null : [{ ...act, v: t, q: undefined }]) };
     const hits = r.hits.slice(0, 3), label = (h) => h.name.replace(/[_-]+/g, ' ').trim();
     if (!hits.length) return this.h(act.tipo ? 'No encuentro ese archivo en las carpetas donde busco%.' : `No encuentro ${act.v} en este equipo%.`);
-    const go = act.leer ? (h) => { const turn = this.turn; return this.readDoc(h, act.pregunta, () => this.turn === turn, act.privado); } : async (h) => { const e = await shell.openPath(h.file); if (e) this.log('abrir archivo: ' + e); return e ? this.h(`Encontré ${label(h)}, pero Windows no pudo abrirlo%.`) : this.h(`Abriendo ${label(h)}%.`); };
+    const go = act.leer ? (h) => { const turn = this.turn; return this.readDoc(h, act.pregunta, () => this.turn === turn, act.privado); } : async (h) => { const e = await tools.abreArchivo(h.file); if (e) this.log('abrir archivo: ' + e); return e ? this.h(`Encontré ${label(h)}, pero Windows no pudo abrirlo%.`) : this.h(`Abriendo ${label(h)}%.`); };
     if ((r.sure || (act.leer && r.hits.length === 1)) && !act.buscar) return go(hits[0]);
     const n = r.hits.length, where = (h) => ({ descargas: 'Descargas', documentos: 'Documentos', escritorio: 'el Escritorio' }[h.root] || 'la carpeta ' + h.root) + (h.root !== 'escritorio' && h.file[0].toUpperCase() !== 'C' ? ' del disco ' + h.file[0].toUpperCase() : '');
     const say = r.sure || n === 1 ? `${label(hits[0])} está en ${where(hits[0])}%. ¿Lo ${act.leer ? 'leo' : 'abro'}?`
@@ -649,6 +671,30 @@ class Assistant {
     const shot = image ? { image, hint: '' } : await this.capture();
     if (!alive()) return null;
     return this.speakOnline('screen', question + shot.hint, { image: shot.image, max: 500 }, alive, (e) => (e.kind === 'limite' ? this.h('Se alcanzó el límite gratuito de Google%. Inténtelo en unos minutos.') : this.h('No he podido analizar la pantalla%. Inténtelo de nuevo en un momento.')));
+  }
+  /** Responde sobre lo que se ve por la cámara web. La foto no se guarda. */
+  async mira(question, alive) {
+    const no = this.blind(); if (no) return no;
+    this.view('thinking', { text: question, sub: 'mirando por la cámara' });
+    let image; try { image = await this.camara(); } catch (e) { this.log('cámara: ' + e.message); return alive() ? this.h('No pude usar la cámara%. Revise que esté conectada y que otra aplicación no la tenga ocupada.') : null; }
+    if (!alive()) return null;
+    return this.speakOnline('screen', `${question}\n(Esta imagen es de la cámara web del usuario, no de su pantalla.)`, { image, max: 500 }, alive, () => this.h('No he podido analizar la imagen%. Inténtelo de nuevo en un momento.'));
+  }
+  vigilar({ accion, que, consulta, horas }) {
+    if (accion === 'quitar') { const n = this.vigilancias.length, q = intents.norm(que || ''); this.vigilancias = q ? this.vigilancias.filter((x) => !intents.norm(x.que).includes(q) && !q.includes(intents.norm(x.que))) : []; cfg.writeJson(VIGILA, this.vigilancias); return this.h(this.vigilancias.length < n ? 'Hecho%. Ya no vigilo eso.' : 'No estaba vigilando eso%.'); }
+    if (accion === 'listar') return this.vigilancias.length ? `Estoy pendiente de esto: ${this.vigilancias.map((x) => x.que).join('; ')}.` : this.h('Ahora mismo no vigilo nada%.');
+    if (!this.search.hasKey) return this.h('Para vigilar algo en internet necesito una clave gratuita de Tavily%. Puede ponerla en Ajustes, en Agente.');
+    const l = vigila.pon(this.vigilancias, { que, consulta, horas }); if (!l) return this.h('Ya vigilo ocho cosas%, que es lo máximo. Dígame cuál quito.');
+    this.vigilancias = l; cfg.writeJson(VIGILA, l); return this.h(`Entendido%. Lo reviso cada ${l.at(-1).cada / vigila.HORA} horas mientras el PC esté encendido, y le aviso cuando pase.`);
+  }
+  async checkVigila() {
+    if (this.vigilando || this.phase !== 'idle' || !this.useOnline || !this.search.hasKey) return;
+    const x = vigila.toca(this.vigilancias); if (!x) return; this.vigilando = true;
+    try {
+      const r = await vigila.revisa(this.vigilancias, x, { busca: (q) => this.search.find(q), piensa: async (t) => (await this.online.generate('read', t, { max: 200, aparte: new AbortController().signal })).text });
+      this.vigilancias = this.vigilancias.map((o) => r.l.find((n) => n.que === o.que) || o); cfg.writeJson(VIGILA, this.vigilancias); this.log('vigilancia revisada' + (r.aviso ? ': hay novedad' : ''));
+      if (r.aviso) { this.announce.push(this.h('Me pidió que le avisara%.') + ' ' + r.aviso); this.flushAnnounce(); }
+    } finally { this.vigilando = false; }
   }
   /** Dice la respuesta del modelo en línea a medida que llega. Si falla antes de empezar a hablar, devuelve failed(error). */
   async speakOnline(kind, text, opts, alive, failed) {
@@ -1035,11 +1081,17 @@ class Assistant {
     if (!text) throw new Error(r.error || 'sin texto');
     return this.entrega(act, nom || act.v.split(/\s+/).slice(0, 6).join(' '), text);
   }
+  /** Recuerda dónde quedó lo último que descargó, copió o creó, para poder mostrar su carpeta. */
+  dejo(f) { cfg.writeJson(DEJADO, { f, t: Date.now() }); }
+  ultimaCarpeta() {
+    const { f } = cfg.readJson(DEJADO, {}); if (f && fs.existsSync(f)) { shell.showItemInFolder(f); return this.h(`Aquí está%: ${path.basename(f)}.`); }
+    const d = path.join(this.app.getPath('downloads'), 'Jarvis'); if (!fs.existsSync(d)) return this.h('Todavía no he descargado nada%.'); shell.openPath(d); return this.h('Aquí tiene la carpeta de mis descargas%.');
+  }
   async entrega(act, nom, text) {
     const lugar = { escritorio: ['desktop', 'el Escritorio'], descargas: ['downloads', 'Descargas'] }[act.carpeta] || ['documents', 'Documentos'];
     const file = crear.guarda(this.app.getPath(lugar[0]), act.tipo, nom, text);
-    this.log(`archivo creado: ${path.basename(file)}`);
-    const e = await shell.openPath(file), n = path.basename(file, path.extname(file));
+    this.log(`archivo creado: ${path.basename(file)}`); this.dejo(file);
+    const e = await tools.abreArchivo(file), n = path.basename(file, path.extname(file));
     if (e) { this.log(`abrir archivo creado: ${e}`); return this.h(`Listo%. Guardé ${n} en ${lugar[1]}, carpeta Jarvis.`); }
     return this.h(`Listo%. Guardé ${n} en ${lugar[1]}, carpeta Jarvis, y lo abrí.`);
   }
@@ -1116,7 +1168,7 @@ class Assistant {
   pieces(text) { return (this.english ? en.speak(text) : [{ text }]).flatMap((x) => T.split(x.text).map((t) => ({ text: t, es: x.es }))); }
   /** Lo demasiado largo no se dice entero: tras un buen comienzo, el resto queda en el panel de lectura. true si esta frase ya no se dice. */
   aPantalla(s, text) {
-    if (s.avisando) return false;
+    if (s.avisando || s.aviso) return false;
     this.said.push(text); if (s.entero) return false;
     const h = s.hoja; s.dicho = s.dicho || []; s.largo = (s.largo || 0) + text.length;
     const una = (t) => { s.parrafo = (s.parrafo || 0) + t.length; const p = !s.total0 || (s.parrafo > 320 && s.fin); if (p) s.parrafo = t.length; s.total0 = true; s.fin = /[.!?…]["»)]?$/.test(t); return { t, p }; };
@@ -1166,12 +1218,16 @@ class Assistant {
     const local = () => (this.tts.running ? this.tts.send({ t: 'say', id: s.id, n, text: clean, voice: eng ? c.vozIngles : s.voz || c.voz, speed: speed }) : this.onTts({ t: 'error', id: s.id, n, msg: 'voz local no disponible' }));
     if (c.hablar && clean && s.fish && !(s.voz && !eng)) {
       // Dos frases a la vez como mucho, y siempre en orden. Si una falla, el resto de la respuesta sigue con la voz local.
-      const job = Promise.resolve(s.jobs.at(-2)).then(() => (this.speech === s && s.fish ? this.fish.synth(clean, (this.english && es && cfg.vozFish(c, false)) || s.fish) : null)).catch(() => null);
+      // Lo que va llegando suena en cuanto es su turno; con música de fondo la frase va entera, porque se coloca sobre la pista.
+      const llega = []; let turno = false, parte = false; const suena = ([samples, fin]) => { if (this.speech !== s) return; this.onTts({ t: 'pcm', id: s.id, n, samples, sampleRate: 24000, sigue: parte, parte: !fin }); parte = true; };
+      const trozo = this.music ? null : (samples, fin = false) => { if (turno) suena([samples, fin]); else llega.push([samples, fin]); };
+      const job = Promise.resolve(s.jobs.at(-2)).then(() => (this.speech === s && s.fish ? this.fish.synth(clean, (this.english && es && cfg.vozFish(c, false)) || s.fish, trozo) : null)).catch(() => null);
       s.jobs.push(job);
       s.out = s.out.then(async () => {
+        if (this.speech === s && s.fish) { turno = true; for (const x of llega.splice(0)) suena(x); }
         const a = await job;
         if (this.speech !== s) return;
-        if (a && s.fish) this.onTts({ t: 'pcm', id: s.id, n, ...a }); else { s.fish = ''; local(); }
+        if (!a || !s.fish) { s.fish = ''; local(); } else if (!parte) this.onTts({ t: 'pcm', id: s.id, n, ...a }); // frase corta: llegó de una vez
       });
       return;
     }
@@ -1203,6 +1259,7 @@ class Assistant {
     return list.map((x) => (x.es && known.has(x.text) ? { text: known.get(x.text), es: false } : x));
   }
   async say(text, opts = {}) {
+    if (this.speech?.aviso) { const turn = this.turn; await Promise.race([this.speech.acaba, tools.sleep(2500)]); if (this.turn !== turn) return; } // que no corte el «un momento»
     this.stopSpeech();
     let list = opts.panel != null ? [].concat(text).map((t) => ({ text: t, es: this.english && en.spanish(t) })) : [].concat(text).flatMap((t) => this.pieces(t)); // el panel ya viene en frases, y se resaltan una a una
     if (list.some((x) => x.es)) { const turn = this.turn; list = await this.translate(list); if (this.turn !== turn) return; this.stopSpeech(); }
@@ -1225,7 +1282,8 @@ class Assistant {
       return;
     }
     if (m.t === 'pcm' && this.phase !== 'speaking') this.view('speaking', { text: s.texts[m.n] });
-    if (m.t === 'pcm') this.ui('pcm', { id: m.id, n: m.n, samples: m.samples, sampleRate: m.sampleRate, text: s.texts[m.n], level: m.level });
+    if (m.t === 'pcm') this.ui('pcm', { id: m.id, n: m.n, samples: m.samples, sampleRate: m.sampleRate, text: s.texts[m.n], level: m.level, sigue: m.sigue, parte: m.parte });
+    if (m.t === 'pcm' && this.t0) { this.log(`primera voz a los ${Date.now() - this.t0} ms${s.fish ? '' : ' (local)'}`); this.t0 = 0; }
     if (m.t === 'error') { this.log('tts: ' + m.msg); this.playedOne(m.id); }
   }
   playedOne(id) {

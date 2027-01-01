@@ -136,6 +136,15 @@ async function foto({ id, w, h }) {
     return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
   } finally { st.getTracks().forEach((t) => t.stop()); }
 }
+/** Una foto de la cámara web. La luz de la cámara se enciende solo ese segundo. */
+async function camara() {
+  const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 1280 } } });
+  try {
+    const v = document.createElement('video'); v.muted = true; v.srcObject = st; await v.play(); await new Promise((r) => setTimeout(r, 900)); // las primeras imágenes salen oscuras
+    const c = new OffscreenCanvas(v.videoWidth, v.videoHeight); c.getContext('2d').drawImage(v, 0, 0);
+    return new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 })).arrayBuffer());
+  } finally { st.getTracks().forEach((t) => t.stop()); }
+}
 function captureOff() { stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
 function captureSoonOff() { if (!capStop) capStop = setTimeout(() => { capStop = 0; captureOff(); }, 1500); }
 function grab(now) {
@@ -252,4 +261,4 @@ const fit = () => { glass.resize(W, H, devicePixelRatio); wake(); };
 glass.onRestore = wake;
 api.invoke('init').then((d) => { ready = d.ready; timer = d.timer; applyConfig(d.config); enClase(d.clase); glass.resize(W, H, devicePixelRatio); tickClock(); addEventListener('resize', fit); wake(); api.send('log', 'notch listo'); });
 // Para las pruebas automáticas y para `foto`, que pide el proceso principal
-window.__notch = { S, soft, get view() { return view; }, get stream() { return !!stream; }, mic, voice, setHover, foto };
+window.__notch = { S, soft, get view() { return view; }, get stream() { return !!stream; }, mic, voice, setHover, foto, camara };

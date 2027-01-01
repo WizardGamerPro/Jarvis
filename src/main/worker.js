@@ -8,7 +8,7 @@ class Worker extends EventEmitter {
   constructor(name, file) { super(); this.name = name; this.file = path.join(__dirname, '..', 'workers', file); this.proc = null; this.ready = false; this.crashes = []; this.error = null; this.lastUse = Date.now(); }
   get running() { return !!this.proc && !this.error; }
   /** Lo arranca si está en reposo. */
-  ensure() { this.lastUse = Date.now(); if (!this.proc && !this.error) this.start(); }
+  ensure() { this.lastUse = Date.now(); if (!this.proc && this.error && Date.now() - (this.crashes.at(-1) || 0) > 30000) this.error = null; if (!this.proc && !this.error) this.start(); } // tras varias caídas, otra oportunidad al rato
   start() {
     clearTimeout(this.retry);
     const proc = this.proc = utilityProcess.fork(this.file, [], { serviceName: 'jarvis-' + this.name, stdio: 'pipe' });

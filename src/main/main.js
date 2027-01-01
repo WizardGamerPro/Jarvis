@@ -248,11 +248,11 @@ function openCentral(paleta) {
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 46 }, autoHideMenuBar: true,
     webPreferences: { preload: path.join(ROOT, 'src', 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false },
   });
-  let bat = null, batAt = 0;
+  let bat, batAt = 0; // sin definir hasta la primera medida; null: no hay batería
   const mide = async () => {
     if (win.isDestroyed() || win.isMinimized() || !win.isVisible()) return;
     if (Date.now() - batAt > 60000) { batAt = Date.now(); tools.battery().then((b) => { bat = b; }).catch(() => {}); } // consulta más pesada: una vez por minuto
-    try { toCentral('pc', { ...await tools.usage(), bat: bat?.pct ?? null, carga: !!bat?.charging }); } catch (e) { log('instrumentos: ' + e.message); }
+    try { toCentral('pc', { ...await tools.usage(), bat: bat === undefined ? undefined : bat?.pct ?? null, carga: !!bat?.charging }); } catch (e) { log('instrumentos: ' + e.message); }
   };
   const reloj = setInterval(mide, 3000);
   win.once('ready-to-show', () => { win.show(); mide(); });
@@ -277,7 +277,7 @@ function openSettings(section) {
 }
 
 function applyConfig(patch) {
-  const before = cfg.get(), c = cfg.set(patch = cfg.conArmadura(patch));
+  const before = cfg.get(), c = cfg.set(patch = cfg.conArmadura(patch, before));
   if (notch) { protect(); placeNotch(); }
   if (String(before.atajoAgente) !== String(c.atajoAgente) || String(before.atajoDictado) !== String(c.atajoDictado)) hotkeys.teclas({ agente: c.atajoAgente, dictado: c.atajoDictado });
   ui('config', vista(c)); toSettings('config', vista(c));
@@ -362,7 +362,7 @@ function trasPalabra(m) {
   if (m.t === 'leccion') toSettings('leccion', m);
   if (m.t === 'aprendido') { leccion = false; if (m.modelo) cfg.writeJson(VOZ, m.modelo); log(`palabra: lección ${m.modelo ? 'aprendida, ' + Math.round(m.aciertos * 100) + ' %' : 'fallida con ' + m.falla}`); toSettings('leccion', { ok: !!m.modelo, aciertos: m.aciertos, falla: m.falla }); }
   if (m.t !== 'oido' || leccion || jarvis.phase !== 'idle' || jarvis.enLlamada > Date.now() || (!cfg.get().palabra && !TEST)) return;
-  log('palabra: oí ' + m.k); jarvis.llaman(m.k); jarvis.tap('agente'); if (m.resto?.length) stt.send({ t: 'audio', samples: m.resto }); // «Jarvis, abre…» sin pausa
+  log('palabra: oí ' + m.k); const antes = cfg.get().paleta; jarvis.llaman(m.k); jarvis.tap('agente'); if (jarvis.session) jarvis.session.despierta = antes; if (m.resto?.length) stt.send({ t: 'audio', samples: m.resto }); // «Jarvis, abre…» sin pausa
 }
 const fromUs = (e) => e.senderFrame?.url.startsWith('app://');
 const on = (ch, fn) => ipcMain.on('app:' + ch, (e, d) => { if (fromUs(e)) fn(d, e); });
@@ -527,7 +527,7 @@ app.whenReady().then(() => {
   // Poco espacio: un aviso de Windows al día, sin interrumpir con la voz.
   const lowSpace = () => { const l = drives().filter((d) => d.free < 5 * 1073741824 && d.total > 30 * 1073741824); if (l.length && Date.now() - warned > 86400000) { warned = Date.now(); tray?.displayBalloon({ title: 'Queda poco espacio', content: l.map((d) => `${d.root[0]}: ${gb(d.free)} libres`).join(', ') + '. Diga "analiza mi disco".' }); } };
   if (!TEST) { setTimeout(lowSpace, 120000); setInterval(lowSpace, 3600000); }
-  jarvis = new Assistant({ actualiza, secretos, search, analyzeDisk: (l) => disk.start(l), app, stt, tts, fish, memory, accounts, llm, online, log, hotkeys, openSettings, openCentral, capture, ventana, ventanaTarea: (...a) => require('./tareas').ventana({ BrowserWindow, session, screen, log }, ...a), openCircle, onAppearance: applyConfig, ui: (ch, d) => { if (ch === 'view' && d.phase === 'listening' && cfg.get().pantalla === 'cursor') placeNotch(); if (ch === 'view' && d.phase !== 'idle') { demoTimers.forEach(clearTimeout); notch?.moveTop(); } ui(ch, d); } });
+  jarvis = new Assistant({ actualiza, secretos, search, analyzeDisk: (l) => disk.start(l), app, stt, tts, fish, memory, accounts, llm, online, log, hotkeys, openSettings, openCentral, capture, camara: async () => Buffer.from(await Promise.race([notch.webContents.executeJavaScript('__notch.camara()'), new Promise((_, no) => setTimeout(() => no(new Error('la cámara no respondió')), 9000))])).toString('base64'), ventana, ventanaTarea: (...a) => require('./tareas').ventana({ BrowserWindow, session, screen, log }, ...a), openCircle, onAppearance: applyConfig, ui: (ch, d) => { if (ch === 'view' && d.phase === 'listening' && cfg.get().pantalla === 'cursor') placeNotch(); if (ch === 'view' && d.phase !== 'idle') { demoTimers.forEach(clearTimeout); notch?.moveTop(); } ui(ch, d); } });
   extras = complementos.filter((c) => c.arranca).map((c) => c.arranca({ app, BrowserWindow, shell, dialog, safeStorage, handle, on, jarvis, online, accounts, secretos, cfg, log, TEST, ROOT }));
   wireIpc();
   for (const w of [stt, tts, llm]) {

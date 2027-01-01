@@ -87,10 +87,10 @@ export class Voice {
     const film = this.film; if (film) { m.samples = trim(m.samples, m.sampleRate).map((x) => x * 0.75); m.level *= 0.75; } // margen para que voz y música juntas no saturen
     const c = this.ctx, b = c.createBuffer(1, Math.max(1, m.samples.length), m.sampleRate); b.copyToChannel(m.samples, 0);
     const s = c.createBufferSource(); s.buffer = b; s.connect(this.input);
-    const at = Math.max(c.currentTime + 0.03, this.next); this.next = at + b.duration + 0.09;
+    const at = Math.max(c.currentTime + 0.03, this.next); this.next = at + b.duration + (m.parte ? 0 : 0.09); // parte: la frase sigue en el trozo siguiente
     s.start(at); this.sources.add(s); this.level = m.level || rms(m.samples) || 0.1; const first = this.startBed(at); if (film) this.next += first ? 0.31 : 0.09; // pausas de la escena: 0,4 s tras el saludo y unos 0,18 s entre frases
-    const tm = setTimeout(() => { this.timers.delete(tm); onStart?.(m, b.duration); }, (at - c.currentTime) * 1000); this.timers.add(tm);
-    s.onended = () => { if (!this.sources.delete(s)) return; api.send('played', { id: m.id, n: m.n }); };
+    const tm = !m.sigue && setTimeout(() => { this.timers.delete(tm); onStart?.(m, b.duration); }, (at - c.currentTime) * 1000); if (tm) this.timers.add(tm);
+    s.onended = () => { if (!this.sources.delete(s) || m.parte) return; api.send('played', { id: m.id, n: m.n }); };
   }
   /** Música de fondo { bytes, vol }: suena con la primera frase, en bucle. 'fin': acaba la pista sin repetirla. null: la desvanece. */
   async bed(m) {

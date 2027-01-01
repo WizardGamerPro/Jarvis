@@ -4,7 +4,7 @@
 /** minúsculas y sin tildes, conservando la longitud para poder recortar el texto original */
 function norm(s) {
   let out = '';
-  for (const c of s) {
+  for (const c of String(s ?? "")) {
     const b = c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     out += b.length === c.length ? b : c;
   }
@@ -108,9 +108,12 @@ const FILLER = /^(?:(?:oye|hey|ey|hola|ok|okay|vale|bueno|por favor|jarvis|yarvi
 const TAIL = /(?:[\s,.!?¡¿]+(?:por favor|jarvis|gracias))*[\s,.!?¡¿]*$/;
 
 const LLAMA = '(?:[,.:;!]+\\s*|\\s+(?!(?:es|era|fue|tiene|y|de|contra|aparece|muere)\\b))(?=\\S)', ULTRON = new RegExp('^ultr[oa][nm]' + LLAMA);
-/** Con qué nombre empieza la frase: JARVIS, ULTRON o vacío. */
+/** «Visión» sola es una palabra corriente: solo cuenta con «hey» u «ok» delante. */
+const VISION = /^(?:(?:oye|hey|ey|ok|okay|hola)[\s,.]+)+(?:vision|vishon|bision)(?=$|[\s,.:;!?])/;
+/** Con qué nombre empieza la frase: JARVIS, ULTRON, VISION o vacío. */
 function nombre(text) {
-  const n = norm(text.normalize('NFC')).replace(/^[¿¡\s]+/, '').replace(/[\s.!?]+$/, '').replace(/^(?:(?:oye|hey|ey|ok|okay|hola)[\s,.]+)+/, '');
+  const todo = norm(text.normalize('NFC')).replace(/^[¿¡\s]+/, '').replace(/[\s.!?]+$/, ''), n = todo.replace(/^(?:(?:oye|hey|ey|ok|okay|hola)[\s,.]+)+/, '');
+  if (VISION.test(todo)) return 'VISION';
   return ULTRON.test(n) || /^ultr[oa][nm]$/.test(n) ? 'ULTRON' : new RegExp('^(?:jarvis|yarvis|jarbis|yarbis|harvis|charvis)' + LLAMA).test(n) || /^(?:jarvis|yarvis|jarbis|yarbis|harvis|charvis)$/.test(n) ? 'JARVIS' : '';
 }
 /** Quita muletillas y palabras de cortesía; devuelve {raw, n} alineados. */
@@ -118,6 +121,7 @@ function clean(text) {
   let raw = text.normalize('NFC').trim().replace(/^[¿¡\s]+/, '');
   let m;
   const strip = () => { while ((m = norm(raw).match(FILLER)) && m[0].length < raw.length) raw = raw.slice(m[0].length).replace(/^[¿¡\s]+/, ''); };
+  m = norm(raw).match(VISION); if (m && m[0].length < raw.replace(/[\s.!?]+$/, '').length) raw = raw.slice(m[0].length).replace(/^[\s,.:;!?¿¡]+/, '');
   strip();
   // "Harvis, abre…": el nombre puede llegar mal transcrito.
   m = norm(raw).match(/^([a-z]{4,8})([,.]?)\s+(?=\S)/);
@@ -192,9 +196,17 @@ const RULES = [
   [/^minimiza(?:r)?(?: (?:esto|la ventana|esta ventana))?$/, () => ({ a: 'minimizar' })],
   [/^maximiza(?:r)?(?: (?:esto|la ventana|esta ventana))?$/, () => ({ a: 'maximizar' })],
   [/^cambia(?:r)? de (?:ventana|aplicacion|app)$/, () => ({ a: 'cambiar_ventana' })],
+  // Al instante y sin modelo, como Freefall: la rueda, las pestañas y las teclas sueltas.
+  [/^(?:(baja|sube)(?:le|me)?(?: (?:un poco|mas|otro poco))?(?: (?:a|en))? (?:la |esta )?(?:pagina|hoja)(?: (?:un poco|mas|otro poco))?|(?:desplaza(?:te)?|haz scroll|scroll)(?: (?:un poco|mas))?(?: (?:hacia|para))? (abajo|arriba|down|up))$/, (m) => ({ a: 'rueda', v: /^(?:sube|arriba|up)$/.test(m[1] || m[2]) ? 1 : -1 })],
+  [/^(?:ve|vete|sube|baja|ir|vamos)(?: hasta)? (?:al?|el) (principio|inicio|comienzo|final|fondo) de (?:la |esta )?pagina$/, (m) => ({ a: 'pulsa', k: [0x11, /^f/.test(m[1]) ? 0x23 : 0x24] })],
+  [/^(?:(?:pasa|ve|cambia|vuelve) a )?(?:la )?(?:(siguiente|proxima|anterior) pestana|pestana (siguiente|anterior))$/, (m) => ({ a: 'pulsa', k: (m[1] || m[2]) === 'anterior' ? [0x11, 0x10, 0x09] : [0x11, 0x09] })],
+  [/^(?:(cierra)(?: (?:la|esta))?|(abre|abreme)(?: una)?(?: nueva)?|(reabre|recupera|vuelve a abrir)(?: la)?(?: ultima)?) pestana(?: nueva| cerrada| que cerre)?$/, (m) => ({ a: 'pulsa', k: m[1] ? [0x11, 0x57] : m[2] ? [0x11, 0x54] : [0x11, 0x10, 0x54] })],
+  [/^(?:pulsa|presiona|oprime|aprieta|dale a|dale)(?: (?:la|el))?(?: tecla)? (intro|enter|escape|esc|espacio|tab|tabulador)$/, (m) => ({ a: 'pulsa', k: [{ i: 0x0d, t: 0x09 }[m[1][0]] || (m[1] === 'enter' ? 0x0d : m[1] === 'espacio' ? 0x20 : 0x1b)] })],
   [/^cierra(?:r)?(?: (?:esto|la ventana|esta ventana|la aplicacion|esta aplicacion|el programa|este programa))$/, () => ({ a: 'cerrar_ventana' })],
   [/^(apaga|apague|apara|apare|praga|traga|raga|reinicia|suspende|hiberna|cierra(?= sesion))(?:r)? ?(?:(?:el|la|mi) )?(?:pc|computador|computadora|equipo|ordenador|sistema|windows|portatil|sesion)$/, (m) => ({ a: 'energia', v: m[1] === 'cierra' ? 'cerrar_sesion' : m[1] === 'hiberna' ? 'suspende' : /^(reinicia|suspende)$/.test(m[1]) ? m[1] : 'apaga' })],
 
+  [/^(?:abre|abreme|muestra|muestrame|ensename|ve a|open|show)(?: me)? (?:la |the )?(?:carpeta|folder) (?:(?:en (?:la )?que|en donde|donde|a donde|where) .*\b(?:descarg|guard|copi|pus|dej|instal|download|saved|put)\w*\b.*|de (?:la|tu|su) ultima descarga)$/, () => ({ a: 'ultima_carpeta' })],
+  [/^(?:abre|abreme|muestra|muestrame|open|show)(?: me)? (?:la |the )?(?:carpeta (?:de )?(?:los )?mods|mods folder)(?: (?:de|del|en) (?:minecraft|juego))?$/, () => ({ a: 'mods' })],
   [/^(?:cancela|quita|borra|elimina|deten|para)(?:r)?(?: (?:el|los|la|las|todos los|todas las|mis))? (?:temporizador(?:es)?|alarmas?|recordatorios?|cronometros?)$/, () => ({ a: 'cancelar_temporizadores' })],
   [/^(?:(?:lee|leeme|leelo|leemelo)(?: (?:todo|completo|entero))+(?: en voz alta)?|(?:lee|leeme)(?: todo)? (?:el texto|lo que esta en pantalla|la hoja)(?: completo| completa)?)$/, () => ({ a: 'panel', v: 'todo' })],
   [/^(?:(?:lee|leeme|dime|sigue con|continua con) (?:el resto|lo demas|lo que falta)|(?:sigue|continua) leyendo|leelo en voz alta)$/, () => ({ a: 'panel', v: 'resto' })],
@@ -204,7 +216,7 @@ const RULES = [
   [/^(?:abre|abrir|muestra|muestrame|ensename)(?: (?:a|el|la|tu|su|tus))*(?: (?:panel|centro de mando|jarvis|ventana principal|pantalla principal|ventana de jarvis|panel de jarvis|interfaz de jarvis))$/, () => ({ a: 'central' })],
   [/^(?:(?:ponte|usa|activa|cambia a|pon|quiero) (?:el|la|tu) (?:armadura|traje)(?: de)?|(?:cambia(?:te)?|vuelve|regresa) a|(?:switch|change|go back) to)$/, () => ({ a: 'central', v: 'mark' })], // «…de Jarvis»: el nombre del final ya se quitó
   [/^(?:(?:cambi(?:a|ate|es|ar|arte)|vuelve|regresa|pasa|pasate) (?:a|al)|(?:switch|change|go back) to|ponte|activa|usa)(?: (?:el|la|modo|armadura|traje|aspecto|de|the))* (iron ?man|ultron|vision)$/, (m) => ({ a: 'central', v: /ultron|vision/.test(m[1]) ? m[1] : 'mark' })],
-  [/^(?:ponte|usa|activa|cambia a|pon|quiero)(?: (?:el|la|tu))?(?: (?:armadura|traje|modo|aspecto))(?: de)?(?: la)? (mark|jarvis|iron ?man|ultron|vision)$/, (m) => ({ a: 'central', v: /ultron/.test(m[1]) ? 'ultron' : /vision/.test(m[1]) ? 'vision' : 'mark' })],
+  [/^(?:(?:ponte|usa|activa|cambia a|pon|quiero) )?(?:(?:el|la|tu) )?(?:armadura|traje|modo|aspecto)(?: de)?(?: la)? (mark|jarvis|iron ?man|ultron|vision)$/, (m) => ({ a: 'central', v: /ultron/.test(m[1]) ? 'ultron' : /vision/.test(m[1]) ? 'vision' : 'mark' })],
   [/^(?:crea|crear|creame|haz|hazme|anade|agrega|configura|edita|cambia|abre|muestrame|quiero)(?: (?:crear|anadir|editar|una|mis?|las?|otra|nueva))* rutinas?(?: .*)?$/, () => ({ a: 'ajustes', v: 'rutinas' })],
   [/^(?:ejecuta|inicia|activa|pon|corre|lanza|empieza|start|run)(?: (?:mi|la|my|the))? (?:rutina|routine)(?: (?:de(?: la| los)?|del))? (.+)$/, (m, g) => ({ a: 'rutina', v: g(1) })],
   [/^(?:que|cuales)(?: son)?(?: mis)? rutinas(?: (?:tengo|hay|tienes))?$/, () => ({ a: 'rutinas' })],
@@ -213,7 +225,7 @@ const RULES = [
   [/^olvida(?:te)?(?: de)? (?:que|lo de(?:l)?|el dato de(?:l)?) (.+)$/, (m, g) => ({ a: 'olvidar', v: g(1) })],
   [/^(?:recuerda|acuerdate(?: de)?|ten en cuenta|memoriza|guarda en (?:tu|la) memoria) que (.+)$/, (m, g) => (/\b(?:a las? (?:\d|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)|en \w+ (?:minutos?|horas?|segundos?))\b/.test(m[1]) ? reminder(' que ' + m[1], 'que ' + g(1)) : { a: 'recordar', v: g(1) })],
   [/^(?:recuerdame|avisame|recordarme|recuerda)\b(.*)$/, (m, g) => reminder(m[1], g(1))],
-  [/^(?:pon(?:me)?|crea|inicia|programa|activa|configura)?(?: ?(?:un|una|el|la))? ?(temporizador|alarma|cronometro|cuenta atras|recordatorio)\b(.*)$/, (m, g) => reminder(m[2], g(2))],
+  [/^(?:pon(?:me|ga|game|e)?|crea|inicia|programa|activa|configura)?(?: ?(?:un|una|el|la))? ?(temporizador|alarma|cronometro|cuenta atras|recordatorio)\b(.*)$/, (m, g) => reminder(m[2], g(2))],
   [/^(?:despiertame|levantame) (.*)$/, (m, g) => reminder(m[1], g(1))],
 
   ...require('./complementos').flatMap((c) => c.reglas?.({ wordsToNumbers }) || []),
